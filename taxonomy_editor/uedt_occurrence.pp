@@ -5,7 +5,7 @@ unit uedt_occurrence;
 interface
 
 uses
-  Classes, SysUtils, LResources, Forms, Controls, Graphics, Dialogs, CheckLst, ExtCtrls, Buttons, HtmlView,
+  Classes, SysUtils, LResources, Forms, Controls, Graphics, Dialogs, CheckLst, ExtCtrls, Buttons, Pixie.HtmlView,
   DB, SQLDB;
 
 type
@@ -16,7 +16,7 @@ type
     btnSave: TBitBtn;
     btnCancel: TBitBtn;
     ckList: TCheckListBox;
-    txtTaxon: THtmlViewer;
+    txtTaxon: TPixieHtmlView;
     pBottom: TPanel;
     procedure btnSaveClick(Sender: TObject);
     procedure FormShow(Sender: TObject);

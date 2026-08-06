@@ -27,8 +27,6 @@ type
     sbSave: TBitBtn;
     sbClose: TButton;
     switchPreferred: TToggleSwitch;
-    procedure FormCreate(Sender: TObject);
-    procedure FormDestroy(Sender: TObject);
     procedure FormShow(Sender: TObject);
     procedure sbSaveClick(Sender: TObject);
   private
@@ -55,16 +53,6 @@ uses
 {$R *.lfm}
 
 { TedtVernacular }
-
-procedure TedtVernacular.FormCreate(Sender: TObject);
-begin
-  FVernacular := TVernacularName.Create();
-end;
-
-procedure TedtVernacular.FormDestroy(Sender: TObject);
-begin
-  FVernacular.Free;
-end;
 
 procedure TedtVernacular.FormShow(Sender: TObject);
 var
@@ -141,7 +129,7 @@ begin
     DataBase := dmTaxa.sqlCon;
     Add('SELECT vernacular_id FROM vernacular_names');
     Add('WHERE (language_id = :language_id) AND (vernacular_name = :vernacular_name)');
-    Add('  AND (vernacular_id != :id)');
+    Add('  AND (active_status = 1) AND (vernacular_id != :id)');
     ParamByName('language_id').AsInteger := GetKey('languages', 'language_id', 'language_name', cbLanguage.Text);
     ParamByName('vernacular_name').AsString := eVernacular.Text;
     ParamByName('id').AsInteger := FVernacular.Id;

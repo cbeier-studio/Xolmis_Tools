@@ -21,15 +21,15 @@ unit udlg_validate;
 interface
 
 uses
-  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ExtCtrls, StdCtrls, atshapelinebgra, HtmlView;
+  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, ExtCtrls, StdCtrls, Pixie.HtmlView, atshapelinebgra;
 
 type
 
   { TdlgValidate }
 
   TdlgValidate = class(TForm)
-    LV: THtmlViewer;
     lineBottom: TShapeLineBGRA;
+    LV: TPixieHtmlView;
     sbOK: TButton;
     pBottom: TPanel;
     procedure sbOKClick(Sender: TObject);
@@ -112,7 +112,7 @@ begin
   FHtml.Add('</body>');
 
   LV.LoadFromString(FHtml.Text);
-  LV.Refresh;
+  //LV.Refresh;
 end;
 
 end.

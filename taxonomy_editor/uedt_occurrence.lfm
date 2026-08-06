@@ -78,7 +78,7 @@ object edtOccurrence: TedtOccurrence
       TabOrder = 1
     end
   end
-  object txtTaxon: THtmlViewer
+  object txtTaxon: TPixieHtmlView
     AnchorSideLeft.Control = Owner
     AnchorSideTop.Control = Owner
     AnchorSideRight.Control = Owner
@@ -87,15 +87,11 @@ object edtOccurrence: TedtOccurrence
     Height = 32
     Top = 0
     Width = 659
-    BorderStyle = htNone
-    HistoryMaxCount = 0
-    NoSelect = False
-    PrintMarginBottom = 2
-    PrintMarginLeft = 2
-    PrintMarginRight = 2
-    PrintMarginTop = 2
-    PrintScale = 1
-    Anchors = [akTop, akLeft, akRight]
+    BorderStyle = bsNone
     TabOrder = 2
+    TabStop = True
+    Zoom = 1
+    Anchors = [akTop, akLeft, akRight]
+    Color = clBtnFace
   end
 end

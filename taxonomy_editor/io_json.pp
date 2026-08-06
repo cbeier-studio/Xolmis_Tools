@@ -307,7 +307,7 @@ begin
       TaxonObj := TJSONObject.Create;
       try
         AddNullableInteger(TaxonObj, 'taxon_id', TaxaQry.FieldByName('taxon_id'));
-        AddNullableString(TaxonObj, 'full_name', TaxaQry.FieldByName('full_name'));
+        AddNullableString(TaxonObj, 'scientific_name', TaxaQry.FieldByName('full_name'));
         AddNullableString(TaxonObj, 'authorship', TaxaQry.FieldByName('authorship'));
         AddNullableString(TaxonObj, 'formatted_name', TaxaQry.FieldByName('formatted_name'));
         AddNullableString(TaxonObj, 'taxon_concept_id', TaxaQry.FieldByName('taxon_concept_id'));
@@ -352,7 +352,7 @@ begin
           ChildObj := TJSONObject.Create;
           //AddNullableInteger(ChildObj, 'synonym_id', SynQry.FieldByName('synonym_id'));
           //AddNullableInteger(ChildObj, 'taxon_id', SynQry.FieldByName('taxon_id'));
-          AddNullableString(ChildObj, 'full_name', SynQry.FieldByName('full_name'));
+          AddNullableString(ChildObj, 'scientific_name', SynQry.FieldByName('full_name'));
           //AddNullableBoolean(ChildObj, 'valid_status', SynQry.FieldByName('valid_status'));
           //AddNullableBoolean(ChildObj, 'marked_status', SynQry.FieldByName('marked_status'));
           //AddNullableBoolean(ChildObj, 'active_status', SynQry.FieldByName('active_status'));

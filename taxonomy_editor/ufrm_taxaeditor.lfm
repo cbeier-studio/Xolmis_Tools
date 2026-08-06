@@ -26,7 +26,7 @@ object frmTaxaEditor: TfrmTaxaEditor
     Height = 1048
     Top = 52
     Width = 1874
-    PageIndex = 2
+    PageIndex = 0
     Anchors = [akTop, akLeft, akRight, akBottom]
     TabOrder = 1
     object pgTaxa: TPage
@@ -783,24 +783,6 @@ object frmTaxaEditor: TfrmTaxaEditor
         ClientWidth = 411
         ParentBackground = False
         TabOrder = 4
-        object HtmlView: THtmlViewer
-          Left = 38
-          Top = 340
-          BorderStyle = htNone
-          DefBackground = clWindow
-          DefFontName = 'Default'
-          DefFontSize = 9
-          HistoryMaxCount = 0
-          MarginHeight = 2
-          MarginWidth = 2
-          NoSelect = False
-          PrintMarginBottom = 2
-          PrintMarginLeft = 2
-          PrintMarginRight = 2
-          PrintMarginTop = 2
-          PrintScale = 1
-          TabOrder = 1
-        end
         object gridTaxa: TDBGrid
           Left = 0
           Height = 1048
@@ -859,7 +841,6 @@ object frmTaxaEditor: TfrmTaxaEditor
           TabOrder = 0
           TitleStyle = tsNative
           OnCellClick = gridTaxaCellClick
-          OnDrawColumnCell = gridTaxaDrawColumnCell
           OnKeyPress = FormKeyPress
           OnMouseWheel = gridTaxaMouseWheel
           OnPrepareCanvas = gridTaxaPrepareCanvas
@@ -888,7 +869,7 @@ object frmTaxaEditor: TfrmTaxaEditor
           Height = 945
           Top = 103
           Width = 729
-          HorzScrollBar.Page = 347
+          HorzScrollBar.Page = 397
           VertScrollBar.Increment = 86
           VertScrollBar.Page = 740
           Anchors = [akTop, akLeft, akRight, akBottom]
@@ -1146,16 +1127,51 @@ object frmTaxaEditor: TfrmTaxaEditor
                 ImageIndex = 4
                 OnClick = sbDelVernacularClick
               end
-              object sbAddVernacular: TSpeedButton
+              object sbEditVernacular: TSpeedButton
                 AnchorSideTop.Control = ptVernacular
                 AnchorSideRight.Control = sbDelVernacular
-                Left = 550
+                Left = 552
+                Height = 26
+                Top = 0
+                Width = 50
+                Anchors = [akTop, akRight]
+                AutoSize = True
+                BorderSpacing.Right = 16
+                Caption = 'Edit'
+                DisabledImageIndex = 3
+                Flat = True
+                Images = bMenu
+                ImageIndex = 2
+                OnClick = sbEditVernacularClick
+              end
+              object sbFilterWithoutVernacular: TSpeedButton
+                AnchorSideLeft.Control = lbltVernacular
+                AnchorSideLeft.Side = asrBottom
+                AnchorSideTop.Control = ptVernacular
+                Left = 156
+                Height = 26
+                Top = 0
+                Width = 193
+                AutoSize = True
+                BorderSpacing.Left = 16
+                BorderSpacing.Right = 16
+                Caption = 'Taxa without vernacular names'
+                DisabledImageIndex = 37
+                Flat = True
+                Images = bMenu
+                ImageIndex = 36
+                OnClick = sbFilterWithoutVernacularClick
+              end
+              object sbAddVernacular: TSpeedButton
+                AnchorSideTop.Control = ptVernacular
+                AnchorSideRight.Control = sbEditVernacular
+                Left = 492
                 Height = 26
                 Top = 0
                 Width = 52
                 Anchors = [akTop, akRight]
                 AutoSize = True
-                BorderSpacing.Right = 16
+                BorderSpacing.Right = 8
                 Caption = 'Add'
                 DisabledImageIndex = 1
                 Flat = True
@@ -2092,7 +2108,7 @@ object frmTaxaEditor: TfrmTaxaEditor
           end        
           item
             Title.Caption = 'Name'
-            Width = 589
+            Width = 593
             FieldName = 'rank_name'
           end        
           item
@@ -2182,7 +2198,7 @@ object frmTaxaEditor: TfrmTaxaEditor
           end        
           item
             Title.Caption = 'Rank name'
-            Width = 1596
+            Width = 1600
             FieldName = 'rank_name'
           end>
         DataSource = dmTaxa.dsRanksI18n
@@ -2389,7 +2405,7 @@ object frmTaxaEditor: TfrmTaxaEditor
           end        
           item
             Title.Caption = 'Name'
-            Width = 274
+            Width = 275
             FieldName = 'method_name'
           end        
           item
@@ -2400,7 +2416,7 @@ object frmTaxaEditor: TfrmTaxaEditor
           end        
           item
             Title.Caption = 'eBird name'
-            Width = 274
+            Width = 275
             FieldName = 'ebird_name'
           end        
           item
@@ -2416,12 +2432,12 @@ object frmTaxaEditor: TfrmTaxaEditor
           end        
           item
             Title.Caption = 'Recommended uses'
-            Width = 273
+            Width = 274
             FieldName = 'recommended_uses'
           end        
           item
             Title.Caption = 'Notes'
-            Width = 273
+            Width = 274
             FieldName = 'notes'
           end        
           item
@@ -2465,7 +2481,7 @@ object frmTaxaEditor: TfrmTaxaEditor
           end        
           item
             Title.Caption = 'Method name'
-            Width = 337
+            Width = 338
             FieldName = 'method_name'
           end        
           item
@@ -2476,17 +2492,17 @@ object frmTaxaEditor: TfrmTaxaEditor
           end        
           item
             Title.Caption = 'Description'
-            Width = 337
+            Width = 338
             FieldName = 'description'
           end        
           item
             Title.Caption = 'Recommended uses'
-            Width = 336
+            Width = 337
             FieldName = 'recommended_uses'
           end        
           item
             Title.Caption = 'Notes'
-            Width = 336
+            Width = 337
             FieldName = 'notes'
           end>
         DataSource = dmTaxa.dsMethodsI18n
@@ -3270,6 +3286,11 @@ object frmTaxaEditor: TfrmTaxaEditor
       Caption = 'Update sort numbers'
       OnExecute = actSortNumbersExecute
     end
+    object actImportIucn: TAction
+      Category = 'Import'
+      Caption = 'IUCN data'
+      OnExecute = actImportIucnExecute
+    end
   end
   object pmMain: TPopupMenu
     Images = bMenu
@@ -3284,9 +3305,9 @@ object frmTaxaEditor: TfrmTaxaEditor
       object MenuItem5: TMenuItem
         Action = actImportIOCNames
       end
-    end
-    object MenuItem2: TMenuItem
-      Action = actExport
+      object MenuItem7: TMenuItem
+        Action = actImportIucn
+      end
     end
     object mmBatchActions: TMenuItem
       Caption = 'Batch actions'
@@ -3321,6 +3342,7 @@ object frmTaxaEditor: TfrmTaxaEditor
     end
   end
   object AppProperties: TApplicationProperties
+    Title = 'Xolmis Taxonomy Editor'
     Left = 86
     Top = 120
   end

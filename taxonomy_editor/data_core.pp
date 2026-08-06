@@ -495,6 +495,7 @@ begin
     'incertae_sedis         INTEGER,' +
     'ebird_code             VARCHAR (20),' +
     'distribution           TEXT,' +
+    'accepted_status        BOOLEAN       DEFAULT (1),' +
     'insert_date            DATETIME,' +
     'update_date            DATETIME,' +
     'marked_status          BOOLEAN       DEFAULT (0),' +

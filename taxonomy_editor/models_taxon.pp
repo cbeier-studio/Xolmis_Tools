@@ -168,6 +168,7 @@ type
   public
     function Exists(const Id: Integer): Boolean; override;
     procedure FindBy(const FieldName: String; const Value: Variant; E: TXolmisRecord); override;
+    procedure FindByLanguage(const aTaxonId, aLanguageId: Integer; E: TVernacularName);
     procedure FindByTaxon(const aTaxonId: Integer; const aVernacularName: String; E: TVernacularName);
     procedure GetById(const Id: Integer; E: TXolmisRecord); override;
     procedure Hydrate(aDataSet: TDataSet; E: TXolmisRecord); override;
@@ -1414,6 +1415,44 @@ begin
   end;
 end;
 
+procedure TVernacularRepository.FindByLanguage(const aTaxonId, aLanguageId: Integer; E: TVernacularName);
+var
+  Qry: TSQLQuery;
+begin
+  Qry := NewQuery;
+  with Qry do
+  try
+    MacroCheck := True;
+    SQL.Text := 'SELECT * FROM %tablename WHERE (taxon_id=:taxon_id) AND (language_id=:language_id) AND (preferred=1)';
+    MacroByName('tablename').Value := TableName;
+    ParamByName('taxon_id').AsInteger := aTaxonId;
+    ParamByName('language_id').AsInteger := aLanguageId;
+    Open;
+    if not IsEmpty then
+    begin
+      First;
+      Hydrate(Qry, E);
+    end else
+    begin
+      Close;
+      SQL.Text := 'SELECT * FROM %tablename WHERE (taxon_id=:taxon_id) AND (language_id=:language_id) AND (preferred=0)';
+      MacroByName('tablename').Value := TableName;
+      ParamByName('taxon_id').AsInteger := aTaxonId;
+      ParamByName('language_id').AsInteger := aLanguageId;
+      Open;
+
+      if not IsEmpty then
+      begin
+        First;
+        Hydrate(Qry, E);
+      end;
+    end;
+    Close;
+  finally
+    FreeAndNil(Qry);
+  end;
+end;
+
 procedure TVernacularRepository.FindByTaxon(const aTaxonId: Integer; const aVernacularName: String;
   E: TVernacularName);
 var
@@ -1423,7 +1462,7 @@ begin
   with Qry do
   try
     MacroCheck := True;
-    SQL.Text := 'SELECT * FROM %tablename WHERE (taxon_id=:taxon_id) AND (vernacular_name=:vernacular_name)';
+    SQL.Text := 'SELECT * FROM %tablename WHERE (taxon_id=:taxon_id) AND (vernacular_name=:vernacular_name COLLATE NOCASE)';
     MacroByName('tablename').Value := TableName;
     ParamByName('taxon_id').AsInteger := aTaxonId;
     ParamByName('vernacular_name').AsString := aVernacularName;

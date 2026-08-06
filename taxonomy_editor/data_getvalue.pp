@@ -10,6 +10,7 @@ uses
   function GetKey(aTable, aKeyField, aNameField, aNameValue: String): Integer;
   function GetName(aTable, aNameField, aKeyField: String; aKeyValue: Integer): String;
   function GetPrimaryKey(aDataSet: TDataSet): String;
+  function GetValidTaxon(aName: String): Integer;
 
   function GetLastInsertedKey(aTableType: TTableType): Integer;
 
@@ -24,31 +25,30 @@ function GetKey(aTable, aKeyField, aNameField, aNameValue: String): Integer;
 var
   Qry: TSQLQuery;
 begin
+  Result := 0;
+
   if aNameValue = '' then
-    Result := 0
-  else
-  begin
-    Qry := TSQLQuery.Create(dmTaxa.sqlCon);
-    with Qry, SQL do
-    try
-      MacroCheck := True;
-      DataBase := dmTaxa.sqlCon;
-      Clear;
-      Add('SELECT %keyf FROM %tabname WHERE %uniquef = :uniquev');
-      MacroByName('TABNAME').Value := aTable;
-      MacroByName('KEYF').Value := aKeyField;
-      MacroByName('UNIQUEF').Value := aNameField;
-      ParamByName('UNIQUEV').AsString := aNameValue;
-      // GravaLogSQL(SQL);
-      Open;
-      if not(IsEmpty) then
-        Result := FieldByName(aKeyField).AsInteger
-      else
-        Result := 0;
-      Close;
-    finally
-      FreeAndNil(Qry);
-    end;
+    Exit;
+
+  Qry := TSQLQuery.Create(dmTaxa.sqlCon);
+  with Qry, SQL do
+  try
+    MacroCheck := True;
+    DataBase := dmTaxa.sqlCon;
+    Clear;
+    Add('SELECT %keyf FROM %tabname WHERE %uniquef = :uniquev');
+    MacroByName('TABNAME').Value := aTable;
+    MacroByName('KEYF').Value := aKeyField;
+    MacroByName('UNIQUEF').Value := aNameField;
+    ParamByName('UNIQUEV').AsString := aNameValue;
+    // GravaLogSQL(SQL);
+    Open;
+    First;
+    if not(IsEmpty) then
+      Result := FieldByName(aKeyField).AsInteger;
+    Close;
+  finally
+    FreeAndNil(Qry);
   end;
 end;
 
@@ -71,6 +71,7 @@ begin
       ParamByName('KEYV').AsInteger := aKeyValue;
       // GravaLogSQL(SQL);
       Open;
+      First;
       if not(IsEmpty) then
       begin
         Result := FieldByName(aNameField).AsString;
@@ -129,6 +130,33 @@ begin
       aTimeStampField := vTimeStamp
     else
       aTimeStampField := aField.AsDateTime;
+end;
+
+function GetValidTaxon(aName: String): Integer;
+var
+  Qry: TSQLQuery;
+begin
+  Result := 0;
+
+  if aName = '' then
+    Exit;
+
+  Qry := TSQLQuery.Create(dmTaxa.sqlCon);
+  with Qry, SQL do
+  try
+    MacroCheck := True;
+    DataBase := dmTaxa.sqlCon;
+    Clear;
+    Add('SELECT taxon_id FROM zoo_taxa_synonyms WHERE full_name = :aname COLLATE NOCASE');
+    ParamByName('aname').AsString := aName;
+    // GravaLogSQL(SQL);
+    Open;
+    if not(IsEmpty) then
+      Result := FieldByName('taxon_id').AsInteger;
+    Close;
+  finally
+    FreeAndNil(Qry);
+  end;
 end;
 
 end.

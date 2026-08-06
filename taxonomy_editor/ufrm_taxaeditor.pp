@@ -6,9 +6,9 @@ interface
 
 uses
   Classes, SysUtils, LCLType, LCLIntf, Forms, Controls, Graphics, Dialogs, ExtCtrls, Buttons, Menus, DB, DBCtrls,
-  ActnList, StdCtrls, BCPanel, BCButton, ColorSpeedButton, StrUtils, RegExpr, Character, fpjson, jsonparser,
-  BGRABitmap, SQLDB, CheckLst, Grids, DBGrids, ComCtrls, DBEditButton, ToggleSwitch, utils_global, data_types,
-  Types, ImgList, HtmlView;
+  ActnList, StdCtrls, BCPanel, ColorSpeedButton, StrUtils, RegExpr, Character, fpjson, jsonparser,
+  BGRABitmap, SQLDB, CheckLst, Grids, DBGrids, ComCtrls, DBEditButton, utils_global, data_types,
+  Types, ImgList;
 
 type
 
@@ -23,6 +23,7 @@ type
     actAbout: TAction;
     actImportIOCNames: TAction;
     actImportClements: TAction;
+    actImportIucn: TAction;
     actSortNumbers: TAction;
     actNormalizeSynonyms: TAction;
     actSspVernacularNames: TAction;
@@ -51,7 +52,6 @@ type
     gridPacks: TDBGrid;
     gridRanksI18n: TDBGrid;
     gridTaxa: TDBGrid;
-    HtmlView: THtmlViewer;
     iconFind: TImage;
     lblCountTaxa: TLabel;
     lblmTranslations: TLabel;
@@ -70,6 +70,7 @@ type
     lbltVernacular: TLabel;
     lblrTranslations: TLabel;
     MenuItem6: TMenuItem;
+    MenuItem7: TMenuItem;
     pRanksI18n: TPanel;
     pmxMethodsList: TMenuItem;
     pgMethods: TPage;
@@ -110,8 +111,10 @@ type
     SaveDlg: TSaveDialog;
     SaveJsonlDlg: TSaveDialog;
     sbAddMethodTranslation: TSpeedButton;
-    sbAddVernacular: TSpeedButton;
+    sbEditVernacular: TSpeedButton;
     sbAddRankTranslation: TSpeedButton;
+    sbAddVernacular: TSpeedButton;
+    sbFilterWithoutVernacular: TSpeedButton;
     sbAdvancedFilters: TSpeedButton;
     sbCancelRecord: TSpeedButton;
     sbClearFilters: TSpeedButton;
@@ -189,7 +192,6 @@ type
     pmMove: TPopupMenu;
     pmSortTaxa: TPopupMenu;
     MenuItem1: TMenuItem;
-    MenuItem2: TMenuItem;
     MenuItem3: TMenuItem;
     rbAcceptedAll: TRadioButton;
     rbAcceptedNo: TRadioButton;
@@ -259,6 +261,7 @@ type
     procedure actFormatSciNamesExecute(Sender: TObject);
     procedure actImportClementsExecute(Sender: TObject);
     procedure actImportIOCNamesExecute(Sender: TObject);
+    procedure actImportIucnExecute(Sender: TObject);
     procedure actNormalizeSynonymsExecute(Sender: TObject);
     procedure actRewriteHierarchyExecute(Sender: TObject);
     procedure actSortNumbersExecute(Sender: TObject);
@@ -284,8 +287,6 @@ type
     procedure gridSynonymsPrepareCanvas(sender: TObject; DataCol: Integer; Column: TColumn;
       AState: TGridDrawState);
     procedure gridTaxaCellClick(Column: TColumn);
-    procedure gridTaxaDrawColumnCell(Sender: TObject; const Rect: TRect; DataCol: Integer; Column: TColumn;
-      State: TGridDrawState);
     procedure gridTaxaMouseWheel(Sender: TObject; Shift: TShiftState; WheelDelta: Integer; MousePos: TPoint;
       var Handled: Boolean);
     procedure gridTaxaPrepareCanvas(sender: TObject; DataCol: Integer; Column: TColumn; AState: TGridDrawState);
@@ -312,6 +313,7 @@ type
     procedure sbAddRankTranslationClick(Sender: TObject);
     procedure sbAddSynonymClick(Sender: TObject);
     procedure sbAddVernacularClick(Sender: TObject);
+    procedure sbEditVernacularClick(Sender: TObject);
     procedure sbAdvancedFiltersClick(Sender: TObject);
     procedure sbCancelChangeClick(Sender: TObject);
     procedure sbCancelRecordClick(Sender: TObject);
@@ -330,6 +332,7 @@ type
     procedure sbEditRecordClick(Sender: TObject);
     procedure sbEditSpeciesListClick(Sender: TObject);
     procedure sbExportClick(Sender: TObject);
+    procedure sbFilterWithoutVernacularClick(Sender: TObject);
     procedure sbFirstRecordClick(Sender: TObject);
     procedure sbInsertChangeClick(Sender: TObject);
     procedure sbInsertRecordClick(Sender: TObject);
@@ -385,7 +388,7 @@ uses
   data_core, data_crud, data_getvalue, data_select, data_validations,
   models_rank, models_taxon, models_method,
   utils_dialogs, utils_taxonomy,
-  io_clements, io_ioc, io_json,
+  io_clements, io_ioc, io_json, io_iucn,
   udm_taxa, udlg_about, udlg_loading, udlg_find, udlg_desttaxon, udlg_edithierarchy, udlg_newsubspecies, udlg_sqlfilter,
   uedt_occurrence, uedt_specieslist, uedt_vernacular, uedt_familysplit, udlg_export_species_list, uedt_rank_i18n,
   uedt_method, uedt_method_i18n;
@@ -447,6 +450,14 @@ procedure TfrmTaxaEditor.actImportIOCNamesExecute(Sender: TObject);
 begin
   if OpenDlg.Execute then
     ImportIocData(OpenDlg.FileName);
+
+  dmTaxa.qTaxa.Refresh;
+end;
+
+procedure TfrmTaxaEditor.actImportIucnExecute(Sender: TObject);
+begin
+  if OpenDlg.Execute then
+    ImportIucnData(OpenDlg.FileName);
 
   dmTaxa.qTaxa.Refresh;
 end;
@@ -715,42 +726,121 @@ end;
 
 procedure TfrmTaxaEditor.actSspVernacularNamesExecute(Sender: TObject);
 var
-  Sp: Integer;
+  Sp, Eng, Por, Spa: Integer;
+  FilterText, SspEpithet: String;
+  FRepo: TVernacularRepository;
+  FVernSp, FVernSsp: TVernacularName;
 begin
+  FilterText :=
+    'SELECT z.*, ' +
+      'z2.full_name AS taxon_name, ' +
+      'u.full_name AS parent_taxon_name, ' +
+      'v.full_name AS valid_name, ' +
+      'o.full_name AS order_name, ' +
+      'f.full_name AS family_name, ' +
+      's.full_name AS subfamily_name, ' +
+      'n.full_name AS genero_name, ' +
+      'e.full_name AS species_name, ' +
+      'g.full_name AS subspecies_group_name ' +
+    'FROM zoo_taxa AS z ' +
+    'LEFT JOIN zoo_taxa_synonyms AS z2 ON z.taxon_id = z2.taxon_id AND z2.valid_status = 1 ' +
+    'LEFT JOIN zoo_taxa AS u ON z.parent_taxon_id = u.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS v ON z.valid_id = v.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS o ON z.order_id = o.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS f ON z.family_id = f.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS s ON z.subfamily_id = s.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS n ON z.genus_id = n.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS e ON z.species_id = e.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS g ON z.subspecies_group_id = g.taxon_id ' +
+    'LEFT JOIN vernacular_names vn ON vn.taxon_id = z.taxon_id AND vn.active_status = 1 ' +
+    'WHERE vn.vernacular_id IS NULL AND z.active_status = 1 AND (z.rank_id = 15)';
+
+  FRepo := TVernacularRepository.Create(dmTaxa.sqlCon);
+  FVernSp := TVernacularName.Create();
+  FVernSsp := TVernacularName.Create();
+  isFiltered := True;
   with dmTaxa.qTaxa do
   try
+    dlgLoading.Show;
+    dlgLoading.UpdateProgress('Writing subspecies'' vernacular names...', 0);
+    Close;
+    SQL.Text := FilterText;
+    Open;
     First;
     DisableControls;
-    dlgLoading.Show;
     dlgLoading.Max := RecordCount;
-    dlgLoading.UpdateProgress('Writing subspecies'' vernacular names...', 0);
-    repeat
-      { #todo : Update the subspecies vernacular names rewrite routine }
-      if GetRankType(FieldByName('rank_id').AsInteger) = trSubspecies then
-      begin
-        Sp := GetKey('zoo_taxa', 'taxon_id', 'full_name',
-                      ExtractWord(1, FieldByName('full_name').AsString, [' ']) + ' ' +
-                      ExtractWord(2, FieldByName('full_name').AsString, [' ']));
-        Edit;
-        FieldByName('english_name').AsString := GetName('zoo_taxa', 'english_name', 'taxon_id', Sp) + ' (' +
-            ExtractWord(3, FieldByName('full_name').AsString, [' ']) + ')';
-        if GetName('zoo_taxa', 'portuguese_name', 'taxon_id', Sp) <> EmptyStr then
-          FieldByName('portuguese_name').AsString := GetName('zoo_taxa', 'portuguese_name', 'taxon_id', Sp) + ' (' +
-            ExtractWord(3, FieldByName('full_name').AsString, [' ']) + ')';
-        if GetName('zoo_taxa', 'spanish_name', 'taxon_id', Sp) <> EmptyStr then
-          FieldByName('spanish_name').AsString := GetName('zoo_taxa', 'spanish_name', 'taxon_id', Sp) + ' (' +
-            ExtractWord(3, FieldByName('full_name').AsString, [' ']) + ')';
-        Post;
+    if not dmTaxa.sqlTrans.Active then
+      dmTaxa.sqlTrans.StartTransaction;
+    try
+      repeat
+        Sp := 0;
+        SspEpithet := '';
+        Eng := 0;
+        Por := 0;
+        Spa := 0;
+        if GetRankType(FieldByName('rank_id').AsInteger) = trSubspecies then
+        begin
+          Sp := GetKey('zoo_taxa', 'taxon_id', 'full_name',
+                        ExtractWord(1, FieldByName('full_name').AsString, [' ']) + ' ' +
+                        ExtractWord(2, FieldByName('full_name').AsString, [' ']));
+          SspEpithet := ExtractWord(3, FieldByName('full_name').AsString, [' ']);
+          Eng := GetKey('languages', 'language_id', 'language_name', 'English');
+          Por := GetKey('languages', 'language_id', 'language_name', 'Portuguese');
+          Spa := GetKey('languages', 'language_id', 'language_name', 'Spanish');
 
-      end;
+          FVernSp.Clear;
+          FRepo.FindByLanguage(Sp, Eng, FVernSp);
+          if not FVernSp.IsNew then
+          begin
+            FVernSsp.Clear;
+            FVernSsp.LanguageId := Eng;
+            FVernSsp.TaxonId := FieldByName('taxon_id').AsInteger;
+            FVernSsp.Preferred := True;
+            FVernSsp.VernacularName := FVernSp.VernacularName + ' (' + SspEpithet + ')';
+            FRepo.Insert(FVernSsp);
+          end;
 
-      dlgLoading.Progress := RecNo;
-      Application.ProcessMessages;
-      Next;
-    until Eof or Parar;
+          FVernSp.Clear;
+          FRepo.FindByLanguage(Sp, Por, FVernSp);
+          if not FVernSp.IsNew then
+          begin
+            FVernSsp.Clear;
+            FVernSsp.LanguageId := Por;
+            FVernSsp.TaxonId := FieldByName('taxon_id').AsInteger;
+            FVernSsp.Preferred := True;
+            FVernSsp.VernacularName := FVernSp.VernacularName + ' (' + SspEpithet + ')';
+            FRepo.Insert(FVernSsp);
+          end;
+
+          FVernSp.Clear;
+          FRepo.FindByLanguage(Sp, Spa, FVernSp);
+          if not FVernSp.IsNew then
+          begin
+            FVernSsp.Clear;
+            FVernSsp.LanguageId := Spa;
+            FVernSsp.TaxonId := FieldByName('taxon_id').AsInteger;
+            FVernSsp.Preferred := True;
+            FVernSsp.VernacularName := FVernSp.VernacularName + ' (' + SspEpithet + ')';
+            FRepo.Insert(FVernSsp);
+          end;
+        end;
+
+        dlgLoading.Progress := RecNo;
+        Application.ProcessMessages;
+        Next;
+      until Eof or Parar;
+
+      dmTaxa.sqlTrans.CommitRetaining;
+    except
+      dmTaxa.sqlTrans.RollbackRetaining;
+      raise;
+    end;
   finally
     First;
     EnableControls;
+    FreeAndNil(FVernSp);
+    FreeAndNil(FVernSsp);
+    FRepo.Free;
     dlgLoading.Hide;
     dlgLoading.Max := 100;
   end;
@@ -1863,13 +1953,16 @@ end;
 procedure TfrmTaxaEditor.sbAddVernacularClick(Sender: TObject);
 var
   Repo: TVernacularRepository;
+  FRecord: TVernacularName;
 begin
   Repo := TVernacularRepository.Create(dmTaxa.sqlCon);
+  FRecord := TVernacularName.Create();
   edtVernacular := TedtVernacular.Create(nil);
   with edtVernacular do
   try
     IsNew := True;
     TaxonId := dmTaxa.qTaxa.FieldByName('taxon_id').AsInteger;
+    Vernacular := FRecord;
     if ShowModal = mrOK then
     begin
       Repo.Insert(Vernacular);
@@ -1877,6 +1970,35 @@ begin
     end;
   finally
     FreeAndNil(edtVernacular);
+    if Assigned(FRecord) then
+      FreeAndNil(FRecord);
+    Repo.Free;
+  end;
+end;
+
+procedure TfrmTaxaEditor.sbEditVernacularClick(Sender: TObject);
+var
+  Repo: TVernacularRepository;
+  FRecord: TVernacularName;
+begin
+  Repo := TVernacularRepository.Create(dmTaxa.sqlCon);
+  FRecord := TVernacularName.Create();
+  edtVernacular := TedtVernacular.Create(nil);
+  with edtVernacular do
+  try
+    IsNew := False;
+    TaxonId := dmTaxa.qTaxa.FieldByName('taxon_id').AsInteger;
+    Repo.GetById(dmTaxa.qVernacular.FieldByName('vernacular_id').AsInteger, FRecord);
+    Vernacular := FRecord;
+    if ShowModal = mrOK then
+    begin
+      Repo.Update(Vernacular);
+      dmTaxa.qVernacular.Refresh;
+    end;
+  finally
+    FreeAndNil(edtVernacular);
+    if Assigned(FRecord) then
+      FreeAndNil(FRecord);
     Repo.Free;
   end;
 end;
@@ -2262,6 +2384,40 @@ procedure TfrmTaxaEditor.sbExportClick(Sender: TObject);
 begin
   with sbExport.ClientToScreen(point(0, sbExport.Height + 1)) do
     pmExport.Popup(X, Y);
+end;
+
+procedure TfrmTaxaEditor.sbFilterWithoutVernacularClick(Sender: TObject);
+var
+  FilterText: String;
+begin
+  FilterText :=
+    'SELECT z.*, ' +
+      'z2.full_name AS taxon_name, ' +
+      'u.full_name AS parent_taxon_name, ' +
+      'v.full_name AS valid_name, ' +
+      'o.full_name AS order_name, ' +
+      'f.full_name AS family_name, ' +
+      's.full_name AS subfamily_name, ' +
+      'n.full_name AS genero_name, ' +
+      'e.full_name AS species_name, ' +
+      'g.full_name AS subspecies_group_name ' +
+    'FROM zoo_taxa AS z ' +
+    'LEFT JOIN zoo_taxa_synonyms AS z2 ON z.taxon_id = z2.taxon_id AND z2.valid_status = 1 ' +
+    'LEFT JOIN zoo_taxa AS u ON z.parent_taxon_id = u.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS v ON z.valid_id = v.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS o ON z.order_id = o.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS f ON z.family_id = f.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS s ON z.subfamily_id = s.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS n ON z.genus_id = n.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS e ON z.species_id = e.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS g ON z.subspecies_group_id = g.taxon_id ' +
+    'LEFT JOIN vernacular_names vn ON vn.taxon_id = z.taxon_id AND vn.active_status = 1 ' +
+    'WHERE vn.vernacular_id IS NULL AND z.active_status = 1 AND (z.rank_id >= 14 AND z.rank_id <= 16)';
+
+  isFiltered := True;
+  dmTaxa.qTaxa.Close;
+  dmTaxa.qTaxa.SQL.Text := FilterText;
+  dmTaxa.qTaxa.Open;
 end;
 
 procedure TfrmTaxaEditor.sbFirstRecordClick(Sender: TObject);
@@ -3158,21 +3314,6 @@ begin
   if (Column.Index = 0) then
     if (dmTaxa.qTaxa.State = dsEdit) then
       dmTaxa.qTaxa.Post;
-end;
-
-procedure TfrmTaxaEditor.gridTaxaDrawColumnCell(Sender: TObject; const Rect: TRect; DataCol: Integer;
-  Column: TColumn; State: TGridDrawState);
-begin
-  //if Column.FieldName = 'formatted_name' then
-  //begin
-  //  HtmlView.Width := Column.Width;
-  //  HtmlView.LoadFromString(Column.Field.AsString);
-  //  HtmlView.PaintTo(gridTaxa.Canvas.Handle, Rect.Left, Rect.Top);
-  //end
-  //else
-  //begin
-  //  gridTaxa.DefaultDrawColumnCell(Rect, DataCol, Column, State);
-  //end;
 end;
 
 procedure TfrmTaxaEditor.gridTaxaMouseWheel(Sender: TObject; Shift: TShiftState; WheelDelta: Integer;

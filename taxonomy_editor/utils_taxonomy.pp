@@ -147,6 +147,8 @@ const
   procedure CopySynonyms(FromTaxonId, ToTaxonId: Integer);
   procedure NormalizeSynonyms;
 
+  procedure SetNotPreferredVernaculars(const aTaxonId, aLanguageId: Integer);
+
 implementation
 
 uses
@@ -1582,6 +1584,26 @@ begin
       Result.SubspeciesGroup.Id := FieldByName('subspecies_group_id').AsInteger;
     end;
     Close;
+  finally
+    FreeAndNil(Q);
+  end;
+end;
+
+procedure SetNotPreferredVernaculars(const aTaxonId, aLanguageId: Integer);
+var
+  Q: TSQLQuery;
+begin
+  Q := TSQLQuery.Create(nil);
+  with Q, SQL do
+  try
+    DataBase := dmTaxa.sqlCon;
+
+    Add('UPDATE vernacular_names SET preferred = 0');
+    Add('WHERE (taxon_id = :taxon_id) and (language_id = :language_id)');
+    ParamByName('taxon_id').AsInteger := aTaxonId;
+    ParamByName('language_id').AsInteger := aLanguageId;
+
+    ExecSQL;
   finally
     FreeAndNil(Q);
   end;

@@ -12,14 +12,19 @@ uses
 implementation
 
 uses
-  utils_global, utils_dialogs, utils_taxonomy, data_getvalue, udm_taxa, udlg_loading;
+  utils_global, utils_dialogs, utils_taxonomy, models_taxon, data_getvalue, udm_taxa, udlg_loading;
 
 procedure ImportIocData(aFilename: String);
 var
   CSV: TSdfDataSet;
+  Repo: TTaxonRepository;
+  FTaxon: TTaxon;
+  FTaxonId: Integer;
+  FVern: TVernacularName;
+  FVernRepo: TVernacularRepository;
   Qry: TSQLQuery;
-  Range: TStrings;
-  nRank: Integer;
+  LNotFound: TStringList;
+  FEnglish, FSpanish, FPortuguese: String;
 begin
   if not FileExists(aFilename) then
   begin
@@ -27,13 +32,17 @@ begin
     Exit;
   end;
 
+  FTaxonId := 0;
   Parar := False;
   dlgLoading.Show;
-  dlgLoading.UpdateProgress('Importing IOC checklist...', 0);
+  dlgLoading.UpdateProgress('Importing IOC data...', 0);
 
+  Repo := TTaxonRepository.Create(dmTaxa.sqlCon);
+  FTaxon := TTaxon.Create();
+  FVernRepo := TVernacularRepository.Create(dmTaxa.sqlCon);
+  FVern := TVernacularName.Create();
   CSV := TSdfDataSet.Create(nil);
-  Qry := TSQLQuery.Create(nil);
-  Range := TStringList.Create;
+  LNotFound := TStringList.Create;
   try
     { Define CSV format settings }
     with CSV do
@@ -41,8 +50,7 @@ begin
       CSV.AllowMultiLine := True;
       Delimiter := ';';
       FirstLineAsSchema := True;
-      CodePage := 'Windows-1252';    // ToDo: try to detect the file codepage
-      //Schema.AddDelimitedText(BandingSchema, ';', True);
+      CodePage := 'UTF-8';    // ToDo: try to detect the file codepage
       FileName := aFilename;
       Open;
       Last;
@@ -52,89 +60,87 @@ begin
 
     if CSV.RecordCount > 0 then
     begin
-      Qry.SQLConnection := dmTaxa.sqlCon;
-      Qry.SQL.Add('SELECT * FROM zoo_taxa WHERE full_name = :aname');
       if not dmTaxa.sqlTrans.Active then
         dmTaxa.sqlTrans.StartTransaction;
       try
         CSV.First;
         repeat
-          Range.Clear;
-          Qry.Close;
-          Qry.ParamByName('ANAME').AsString := CSV.FieldByName('Scientific Name').AsString;
-          Qry.Open;
+          FEnglish := '';
+          FSpanish := '';
+          FPortuguese := '';
 
-          if Qry.RecordCount > 0 then
+          FEnglish := CSV.FieldByName('English').AsString;
+          FSpanish := CSV.FieldByName('Spanish').AsString;
+          FPortuguese := CSV.FieldByName('Portuguese (Lusophone)').AsString;
+
+          FTaxon.Clear;
+          FTaxonId := GetValidTaxon(CSV.FieldByName('IOC_15.2').AsString);
+          if FTaxonId > 0 then
+            Repo.GetById(FTaxonId, FTaxon);
+
+          if not FTaxon.IsNew then
           begin
-            Qry.Edit;
+            // If taxon exists
+            if FEnglish <> '' then
+            begin
+              FVern.Clear;
+              FVernRepo.FindByTaxon(FTaxonId, FEnglish, FVern);
+              if FVern.IsNew then
+              begin
+                FVern.LanguageId := GetKey('languages', 'language_id', 'language_name', 'English');
+                FVern.TaxonId := FTaxonId;
+                FVern.VernacularName := FEnglish;
+                FVern.Preferred := False;
 
-            if CSV.Fields[0].AsString <> EmptyStr then
-              Qry.FieldByName('ioc_sort_num').AsFloat := CSV.Fields[0].AsFloat;
+                FVernRepo.Insert(FVern);
+              end;
+            end;
 
-            Qry.FieldByName('english_name').AsString := CSV.FieldByName('English name').AsString;
-            Qry.FieldByName('authorship').AsString := CSV.FieldByName('Authority').AsString;
+            if FSpanish <> '' then
+            begin
+              FVern.Clear;
+              FVernRepo.FindByTaxon(FTaxonId, FSpanish, FVern);
+              if FVern.IsNew then
+              begin
+                FVern.LanguageId := GetKey('languages', 'language_id', 'language_name', 'Spanish');
+                FVern.TaxonId := FTaxonId;
+                FVern.VernacularName := FSpanish;
+                FVern.Preferred := False;
 
-            if CSV.FieldByName('Breeding Range').AsString <> EmptyStr then
-              Range.Add('Breeding: ' + CSV.FieldByName('Breeding Range').AsString);
-            if CSV.FieldByName('Nonbreeding Range').AsString <> EmptyStr then
-              Range.Add('Nonbreeding: ' + CSV.FieldByName('Nonbreeding Range').AsString);
-            Qry.FieldByName('ioc_distribution').AsString := Range.Text;
+                FVernRepo.Insert(FVern);
+              end;
+            end;
 
-            Qry.Post;
+            if FPortuguese <> '' then
+            begin
+              FVern.Clear;
+              FVernRepo.FindByTaxon(FTaxonId, FPortuguese, FVern);
+              if FVern.IsNew then
+              begin
+                FVern.LanguageId := GetKey('languages', 'language_id', 'language_name', 'Portuguese');
+                FVern.TaxonId := FTaxonId;
+                FVern.VernacularName := FPortuguese;
+                FVern.Preferred := False;
+
+                FVernRepo.Insert(FVern);
+              end;
+            end;
           end
           else
           begin
-            Qry.Append;
-
-            if CSV.FieldByName('Rank').AsString = 'Genus' then
-              nRank := GetKey('taxon_ranks', 'rank_id', 'rank_acronym', 'g.')
-            else
-            if CSV.FieldByName('Rank').AsString = 'Species' then
-              nRank := GetKey('taxon_ranks', 'rank_id', 'rank_acronym', 'sp.')
-            else
-            if CSV.FieldByName('Rank').AsString = 'ssp' then
-              nRank := GetKey('taxon_ranks', 'rank_id', 'rank_acronym', 'ssp.');
-
-            Qry.FieldByName('full_name').AsString := CSV.FieldByName('Scientific Name').AsString;
-            Qry.FieldByName('formatted_name').AsString := FormattedBirdName(CSV.FieldByName('Scientific Name').AsString, nRank);
-            Qry.FieldByName('rank_id').AsInteger := nRank;
-
-            if CSV.FieldByName('Rank').AsString = 'Species' then
-              Qry.FieldByName('parent_taxon_id').AsInteger :=
-                GetKey('zoo_taxa', 'taxon_id', 'full_name',
-                  ExtractWord(0, CSV.FieldByName('Scientific Name').AsString, [' ']))
-            else
-            if CSV.FieldByName('Rank').AsString = 'ssp' then
-              Qry.FieldByName('parent_taxon_id').AsInteger :=
-                GetKey('zoo_taxa', 'taxon_id', 'full_name',
-                  ExtractWord(0, CSV.FieldByName('Scientific Name').AsString, [' ']) + ' ' +
-                  ExtractWord(1, CSV.FieldByName('Scientific Name').AsString, [' ']));
-
-            Qry.FieldByName('ioc_taxonomy').AsBoolean := True;
-            Qry.FieldByName('ioc_parent_taxon_id').AsInteger := Qry.FieldByName('parent_taxon_id').AsInteger;
-            Qry.FieldByName('extinct').AsBoolean := Pos('†', CSV.Fields[3].AsString) > 0;
-
-            if CSV.Fields[0].AsString <> EmptyStr then
-              Qry.FieldByName('ioc_sort_num').AsFloat := CSV.Fields[0].AsFloat;
-
-            Qry.FieldByName('english_name').AsString := CSV.FieldByName('English name').AsString;
-            Qry.FieldByName('authorship').AsString := CSV.FieldByName('Authority').AsString;
-
-            if CSV.FieldByName('Breeding Range').AsString <> EmptyStr then
-              Range.Add('Breeding: ' + CSV.FieldByName('Breeding Range').AsString);
-            if CSV.FieldByName('Nonbreeding Range').AsString <> EmptyStr then
-              Range.Add('Nonbreeding: ' + CSV.FieldByName('Nonbreeding Range').AsString);
-            Qry.FieldByName('ioc_distribution').AsString := Range.Text;
-
-            Qry.Post;
+            // If taxon does not exist, add to list
+            LNotFound.AddPair(CSV.FieldByName('IOC_15.2').AsString, FEnglish + ';' + FSpanish + ';' + FPortuguese);
           end;
 
-          Qry.ApplyUpdates;
           dlgLoading.Progress := CSV.RecNo;
           Application.ProcessMessages;
           CSV.Next;
         until CSV.Eof or Parar;
 
+        if LNotFound.Count > 0 then
+          LNotFound.SaveToFile(IncludeTrailingPathDelimiter(ExtractFileDir(aFilename)) + 'ioc_taxa_not_found.txt');
+
+        dlgLoading.Hide;
         if Parar then
         begin
           dmTaxa.sqlTrans.RollbackRetaining;
@@ -154,12 +160,16 @@ begin
     else
       MsgDlg(rsTitleImportFile, rsErrorFileIsEmpty, mtError);
   finally
-    dlgLoading.Hide;
+    if dlgLoading.Visible then
+      dlgLoading.Hide;
     dlgLoading.Max := 100;
+    FreeAndNil(LNotFound);
     CSV.Close;
     FreeAndNil(CSV);
-    FreeAndNil(Qry);
-    FreeAndNil(Range);
+    FreeAndNil(FVern);
+    FVernRepo.Free;
+    FreeAndNil(FTaxon);
+    Repo.Free;
   end;
 end;
 

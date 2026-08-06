@@ -1623,7 +1623,7 @@ object dmTaxa: TdmTaxa
       'FROM vernacular_names AS zv'
       'LEFT JOIN languages AS l ON zv.language_id = l.language_id'
       'WHERE (zv.taxon_id = :taxon_id) AND (zv.active_status = 1)'
-      'ORDER BY zv.vernacular_name ASC'
+      'ORDER BY l.language_name ASC, zv.insert_date ASC'
       ''
     )
     InsertSQL.Strings = (

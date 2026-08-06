@@ -12,7 +12,6 @@ uses
   Interfaces, // this includes the LCL widgetset
   Forms,
   sdflaz,
-  FrameViewer09,
   // Data
   data_types, data_core, data_select, data_crud, data_getvalue, data_validations,
   // Models
@@ -24,7 +23,7 @@ uses
   // Forms
   ufrm_TaxaEditor, udlg_desttaxon, udlg_edithierarchy, udlg_sqlfilter,
   udlg_newsubspecies, udm_taxa, uedt_occurrence, uedt_specieslist, uedt_vernacular, uedt_familysplit, 
-udlg_export_species_list, io_json, uedt_rank_i18n, uedt_method, uedt_method_i18n;
+udlg_export_species_list, io_json, uedt_rank_i18n, uedt_method, uedt_method_i18n, io_iucn;
 
 {$R *.res}
 

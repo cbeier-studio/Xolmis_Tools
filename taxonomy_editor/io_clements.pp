@@ -142,9 +142,11 @@ begin
             end;
 
             VernRepo.FindByTaxon(FTaxon.Id, CSV.FieldByName('English name').AsString, FVernacular);
+            SetNotPreferredVernaculars(FTaxon.Id, GetKey('languages', 'language_id', 'macrolanguage_code', 'en'));
             if not FVernacular.IsNew then
             begin
               FVernacular.Active := True;
+              FVernacular.Preferred := True;
               VernRepo.Update(FVernacular);
             end
             else
@@ -152,6 +154,7 @@ begin
               FVernacular.TaxonId := FTaxon.Id;
               FVernacular.LanguageId := GetKey('languages', 'language_id', 'macrolanguage_code', 'en');
               FVernacular.VernacularName := CSV.FieldByName('English name').AsString;
+              FVernacular.Preferred := True;
               VernRepo.Insert(FVernacular);
             end;
           end
@@ -255,6 +258,7 @@ begin
             FVernacular.TaxonId := FTaxon.Id;
             FVernacular.LanguageId := GetKey('languages', 'language_id', 'macrolanguage_code', 'en');
             FVernacular.VernacularName := CSV.FieldByName('English name').AsString;
+            FVernacular.Preferred := True;
             VernRepo.Insert(FVernacular);
           end;
 
