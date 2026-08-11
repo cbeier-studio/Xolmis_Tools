@@ -129,15 +129,17 @@ begin
     DataBase := dmTaxa.sqlCon;
     Add('SELECT vernacular_id FROM vernacular_names');
     Add('WHERE (language_id = :language_id) AND (vernacular_name = :vernacular_name)');
-    Add('  AND (active_status = 1) AND (vernacular_id != :id)');
+    Add('  AND (active_status = 1) AND (preferred = 1) AND (vernacular_id != :id)');
     ParamByName('language_id').AsInteger := GetKey('languages', 'language_id', 'language_name', cbLanguage.Text);
     ParamByName('vernacular_name').AsString := eVernacular.Text;
     ParamByName('id').AsInteger := FVernacular.Id;
     Open;
     if RecordCount > 0 then
     begin
-      MsgDlg(rsTitleInformation, 'Vernacular name already exists.', mtInformation);
-      Exit(False);
+      if MsgDlg(rsTitleInformation, 'Preferred vernacular name already exists. Save it anyway?', mtConfirmation) then
+        Exit(True)
+      else
+        Exit(False);
     end;
   finally
     FreeAndNil(Qry);

@@ -69,8 +69,22 @@ type
     lbltSortNr: TLabel;
     lbltVernacular: TLabel;
     lblrTranslations: TLabel;
+    pmfsFilterWithSynonyms: TMenuItem;
+    pmfsFilterWithoutSynonyms: TMenuItem;
+    pmfvFilterWithoutPreferred: TMenuItem;
+    pmfvFilterNamesWithSlash: TMenuItem;
+    pmfvFilterWithoutVernacular: TMenuItem;
+    pmfvFilterMultipleVernacular: TMenuItem;
+    pmsAddName: TMenuItem;
+    pmsDelName: TMenuItem;
+    pmvAddVernacular: TMenuItem;
     MenuItem6: TMenuItem;
     MenuItem7: TMenuItem;
+    pmvEditVernacular: TMenuItem;
+    pmvDelVernacular: TMenuItem;
+    pmGridVerna: TPopupMenu;
+    pmFilterVerna: TPopupMenu;
+    pmFilterSyn: TPopupMenu;
     pRanksI18n: TPanel;
     pmxMethodsList: TMenuItem;
     pgMethods: TPage;
@@ -111,10 +125,11 @@ type
     SaveDlg: TSaveDialog;
     SaveJsonlDlg: TSaveDialog;
     sbAddMethodTranslation: TSpeedButton;
+    sbFilterSynonym: TSpeedButton;
     sbEditVernacular: TSpeedButton;
     sbAddRankTranslation: TSpeedButton;
     sbAddVernacular: TSpeedButton;
-    sbFilterWithoutVernacular: TSpeedButton;
+    sbFilterVernacular: TSpeedButton;
     sbAdvancedFilters: TSpeedButton;
     sbCancelRecord: TSpeedButton;
     sbClearFilters: TSpeedButton;
@@ -198,13 +213,10 @@ type
     rbAcceptedYes: TRadioButton;
     rbMarkedAll: TRadioButton;
     rbExtinctAll: TRadioButton;
-    rbHasSynonymsAll: TRadioButton;
     rbExtinctNo: TRadioButton;
-    rbHasSynonymsNo: TRadioButton;
     rbMarkedYes: TRadioButton;
     rbMarkedNo: TRadioButton;
     rbExtinctYes: TRadioButton;
-    rbHasSynonymsYes: TRadioButton;
     sbSplitTaxon: TSpeedButton;
     Separator2: TMenuItem;
     mmBatchActions: TMenuItem;
@@ -212,17 +224,14 @@ type
     mmFormatSciNames: TMenuItem;
     pmMain: TPopupMenu;
     clbTaxonRanksFilter: TCheckListBox;
-    icoBandSizeFilter12: TImage;
     icoExtinctFilter: TImage;
     icoTaxonRanksFilter: TImage;
     lblCountTaxonRanksFilter: TLabel;
     lblExtinctFilter: TLabel;
-    lblHasSynonymsFilter: TLabel;
     lblTaxonRanksFilter: TLabel;
     nbTaxaSide: TNotebook;
     pExtinctFilter: TBCPanel;
     pgTaxaFilters: TPage;
-    pHasSynonymsFilter: TBCPanel;
     nbPages: TNotebook;
     pgRanks: TPage;
     pgPackages: TPage;
@@ -248,6 +257,9 @@ type
     sbCancelChange: TSpeedButton;
     sbDelChange: TSpeedButton;
     Separator6: TMenuItem;
+    Separator7: TMenuItem;
+    Separator8: TMenuItem;
+    Separator9: TMenuItem;
     splitTaxaLeft: TSplitter;
     splitPacksLeft: TSplitter;
     splitTaxaRight: TSplitter;
@@ -293,6 +305,12 @@ type
     procedure pgMethodsResize(Sender: TObject);
     procedure pgRanksResize(Sender: TObject);
     procedure pmExportPopup(Sender: TObject);
+    procedure pmfsFilterWithoutSynonymsClick(Sender: TObject);
+    procedure pmfsFilterWithSynonymsClick(Sender: TObject);
+    procedure pmfvFilterMultipleVernacularClick(Sender: TObject);
+    procedure pmfvFilterNamesWithSlashClick(Sender: TObject);
+    procedure pmfvFilterWithoutPreferredClick(Sender: TObject);
+    procedure pmfvFilterWithoutVernacularClick(Sender: TObject);
     procedure pmgMarkAllClick(Sender: TObject);
     procedure pmgNewPolitypicGroupClick(Sender: TObject);
     procedure pmgNewSubspeciesClick(Sender: TObject);
@@ -332,7 +350,8 @@ type
     procedure sbEditRecordClick(Sender: TObject);
     procedure sbEditSpeciesListClick(Sender: TObject);
     procedure sbExportClick(Sender: TObject);
-    procedure sbFilterWithoutVernacularClick(Sender: TObject);
+    procedure sbFilterSynonymClick(Sender: TObject);
+    procedure sbFilterVernacularClick(Sender: TObject);
     procedure sbFirstRecordClick(Sender: TObject);
     procedure sbInsertChangeClick(Sender: TObject);
     procedure sbInsertRecordClick(Sender: TObject);
@@ -730,10 +749,11 @@ var
   FilterText, SspEpithet: String;
   FRepo: TVernacularRepository;
   FVernSp, FVernSsp: TVernacularName;
+  RegEx: TRegExpr;
 begin
   FilterText :=
     'SELECT z.*, ' +
-      'z2.full_name AS taxon_name, ' +
+      //'z2.full_name AS taxon_name, ' +
       'u.full_name AS parent_taxon_name, ' +
       'v.full_name AS valid_name, ' +
       'o.full_name AS order_name, ' +
@@ -743,7 +763,7 @@ begin
       'e.full_name AS species_name, ' +
       'g.full_name AS subspecies_group_name ' +
     'FROM zoo_taxa AS z ' +
-    'LEFT JOIN zoo_taxa_synonyms AS z2 ON z.taxon_id = z2.taxon_id AND z2.valid_status = 1 ' +
+    //'LEFT JOIN zoo_taxa_synonyms AS z2 ON z.taxon_id = z2.taxon_id AND z2.valid_status = 1 ' +
     'LEFT JOIN zoo_taxa AS u ON z.parent_taxon_id = u.taxon_id ' +
     'LEFT JOIN zoo_taxa AS v ON z.valid_id = v.taxon_id ' +
     'LEFT JOIN zoo_taxa AS o ON z.order_id = o.taxon_id ' +
@@ -753,7 +773,7 @@ begin
     'LEFT JOIN zoo_taxa AS e ON z.species_id = e.taxon_id ' +
     'LEFT JOIN zoo_taxa AS g ON z.subspecies_group_id = g.taxon_id ' +
     'LEFT JOIN vernacular_names vn ON vn.taxon_id = z.taxon_id AND vn.active_status = 1 ' +
-    'WHERE vn.vernacular_id IS NULL AND z.active_status = 1 AND (z.rank_id = 15)';
+    'WHERE vn.vernacular_id ISNULL AND z.active_status = 1 AND (z.rank_id = 15)';
 
   FRepo := TVernacularRepository.Create(dmTaxa.sqlCon);
   FVernSp := TVernacularName.Create();
@@ -763,9 +783,9 @@ begin
   try
     dlgLoading.Show;
     dlgLoading.UpdateProgress('Writing subspecies'' vernacular names...', 0);
-    Close;
-    SQL.Text := FilterText;
-    Open;
+    //Close;
+    //SQL.Text := FilterText;
+    //Open;
     First;
     DisableControls;
     dlgLoading.Max := RecordCount;
@@ -778,26 +798,47 @@ begin
         Eng := 0;
         Por := 0;
         Spa := 0;
-        if GetRankType(FieldByName('rank_id').AsInteger) = trSubspecies then
+        if (GetRankType(FieldByName('rank_id').AsInteger) = trSubspecies) or
+          (GetRankType(FieldByName('rank_id').AsInteger) = trMonotypicGroup) or
+          (GetRankType(FieldByName('rank_id').AsInteger) = trPolitypicGroup) then
         begin
           Sp := GetKey('zoo_taxa', 'taxon_id', 'full_name',
                         ExtractWord(1, FieldByName('full_name').AsString, [' ']) + ' ' +
                         ExtractWord(2, FieldByName('full_name').AsString, [' ']));
-          SspEpithet := ExtractWord(3, FieldByName('full_name').AsString, [' ']);
+          if WordCount(FieldByName('full_name').AsString, [' ']) > 3 then
+          begin
+            Regex := TRegExpr.Create;
+            try
+              Regex.Expression := '\[([^\]]+)\]';
+              if Regex.Exec(FieldByName('full_name').AsString) then
+                SspEpithet := Regex.Match[1];
+            finally
+              RegEx.Free;
+            end;
+          end
+          else
+            SspEpithet := ExtractWord(3, FieldByName('full_name').AsString, [' ']);
           Eng := GetKey('languages', 'language_id', 'language_name', 'English');
           Por := GetKey('languages', 'language_id', 'language_name', 'Portuguese');
           Spa := GetKey('languages', 'language_id', 'language_name', 'Spanish');
 
-          FVernSp.Clear;
-          FRepo.FindByLanguage(Sp, Eng, FVernSp);
-          if not FVernSp.IsNew then
+          if not (GetRankType(FieldByName('rank_id').AsInteger) = trPolitypicGroup) then
           begin
-            FVernSsp.Clear;
-            FVernSsp.LanguageId := Eng;
-            FVernSsp.TaxonId := FieldByName('taxon_id').AsInteger;
-            FVernSsp.Preferred := True;
-            FVernSsp.VernacularName := FVernSp.VernacularName + ' (' + SspEpithet + ')';
-            FRepo.Insert(FVernSsp);
+            FVernSp.Clear;
+            FRepo.FindByLanguage(Sp, Eng, FVernSp);
+            if not FVernSp.IsNew then
+            begin
+              FVernSsp.Clear;
+              FRepo.FindByTaxon(FieldByName('taxon_id').AsInteger, FVernSp.VernacularName + ' (' + SspEpithet + ')', FVernSsp);
+              if FVernSsp.IsNew then
+              begin
+                FVernSsp.LanguageId := Eng;
+                FVernSsp.TaxonId := FieldByName('taxon_id').AsInteger;
+                FVernSsp.Preferred := True;
+                FVernSsp.VernacularName := FVernSp.VernacularName + ' (' + SspEpithet + ')';
+                FRepo.Insert(FVernSsp);
+              end;
+            end;
           end;
 
           FVernSp.Clear;
@@ -805,11 +846,15 @@ begin
           if not FVernSp.IsNew then
           begin
             FVernSsp.Clear;
-            FVernSsp.LanguageId := Por;
-            FVernSsp.TaxonId := FieldByName('taxon_id').AsInteger;
-            FVernSsp.Preferred := True;
-            FVernSsp.VernacularName := FVernSp.VernacularName + ' (' + SspEpithet + ')';
-            FRepo.Insert(FVernSsp);
+            FRepo.FindByTaxon(FieldByName('taxon_id').AsInteger, FVernSp.VernacularName + ' (' + SspEpithet + ')', FVernSsp);
+            if FVernSsp.IsNew then
+            begin
+              FVernSsp.LanguageId := Por;
+              FVernSsp.TaxonId := FieldByName('taxon_id').AsInteger;
+              FVernSsp.Preferred := True;
+              FVernSsp.VernacularName := FVernSp.VernacularName + ' (' + SspEpithet + ')';
+              FRepo.Insert(FVernSsp);
+            end;
           end;
 
           FVernSp.Clear;
@@ -817,11 +862,15 @@ begin
           if not FVernSp.IsNew then
           begin
             FVernSsp.Clear;
-            FVernSsp.LanguageId := Spa;
-            FVernSsp.TaxonId := FieldByName('taxon_id').AsInteger;
-            FVernSsp.Preferred := True;
-            FVernSsp.VernacularName := FVernSp.VernacularName + ' (' + SspEpithet + ')';
-            FRepo.Insert(FVernSsp);
+            FRepo.FindByTaxon(FieldByName('taxon_id').AsInteger, FVernSp.VernacularName + ' (' + SspEpithet + ')', FVernSsp);
+            if FVernSsp.IsNew then
+            begin
+              FVernSsp.LanguageId := Spa;
+              FVernSsp.TaxonId := FieldByName('taxon_id').AsInteger;
+              FVernSsp.Preferred := True;
+              FVernSsp.VernacularName := FVernSp.VernacularName + ' (' + SspEpithet + ')';
+              FRepo.Insert(FVernSsp);
+            end;
           end;
         end;
 
@@ -949,7 +998,6 @@ begin
   rbMarkedAll.Checked := True;
   rbExtinctAll.Checked := True;
   rbAcceptedAll.Checked := True;
-  rbHasSynonymsAll.Checked := True;
 
   //tsTaxonomyClements.Checked := False;
   //tsTaxonomyIoc.Checked := False;
@@ -1357,7 +1405,7 @@ end;
 procedure TfrmTaxaEditor.gridTaxaPrepareCanvas(sender: TObject; DataCol: Integer; Column: TColumn;
   AState: TGridDrawState);
 begin
-  if (Column.FieldName = 'taxon_name') then
+  if (Column.FieldName = 'full_name') then
   begin
     if TDBGrid(Sender).Columns[4].Field.IsNull then
       Exit;
@@ -1465,6 +1513,226 @@ begin
       pmxMethodsList.Visible := True;
     end;
   end;
+end;
+
+procedure TfrmTaxaEditor.pmfsFilterWithoutSynonymsClick(Sender: TObject);
+var
+  FilterText: String;
+begin
+  FilterText :=
+    'SELECT z.*, ' +
+      'u.full_name AS parent_taxon_name, ' +
+      'v.full_name AS valid_name, ' +
+      'o.full_name AS order_name, ' +
+      'f.full_name AS family_name, ' +
+      's.full_name AS subfamily_name, ' +
+      'n.full_name AS genero_name, ' +
+      'e.full_name AS species_name, ' +
+      'g.full_name AS subspecies_group_name ' +
+    'FROM zoo_taxa AS z ' +
+    'LEFT JOIN zoo_taxa AS u ON z.parent_taxon_id = u.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS v ON z.valid_id = v.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS o ON z.order_id = o.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS f ON z.family_id = f.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS s ON z.subfamily_id = s.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS n ON z.genus_id = n.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS e ON z.species_id = e.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS g ON z.subspecies_group_id = g.taxon_id ' +
+    'JOIN zoo_taxa_synonyms syn ON syn.taxon_id = z.taxon_id ' +
+    'GROUP BY z.taxon_id ' +
+    'HAVING SUM(CASE WHEN syn.full_name <> z.full_name THEN 1 ELSE 0 END) = 0 ' +
+    'ORDER BY z.full_name ';
+
+  isFiltered := True;
+  dmTaxa.qTaxa.Close;
+  dmTaxa.qTaxa.SQL.Text := FilterText;
+  dmTaxa.qTaxa.Open;
+end;
+
+procedure TfrmTaxaEditor.pmfsFilterWithSynonymsClick(Sender: TObject);
+var
+  FilterText: String;
+begin
+  FilterText :=
+    'SELECT z.*, ' +
+      'u.full_name AS parent_taxon_name, ' +
+      'v.full_name AS valid_name, ' +
+      'o.full_name AS order_name, ' +
+      'f.full_name AS family_name, ' +
+      's.full_name AS subfamily_name, ' +
+      'n.full_name AS genero_name, ' +
+      'e.full_name AS species_name, ' +
+      'g.full_name AS subspecies_group_name ' +
+    'FROM zoo_taxa AS z ' +
+    'LEFT JOIN zoo_taxa AS u ON z.parent_taxon_id = u.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS v ON z.valid_id = v.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS o ON z.order_id = o.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS f ON z.family_id = f.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS s ON z.subfamily_id = s.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS n ON z.genus_id = n.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS e ON z.species_id = e.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS g ON z.subspecies_group_id = g.taxon_id ' +
+    'JOIN zoo_taxa_synonyms syn ON syn.taxon_id = z.taxon_id ' +
+    'WHERE syn.full_name <> z.full_name ' +
+    'GROUP BY z.taxon_id ' +
+    'ORDER BY z.full_name ';
+
+  isFiltered := True;
+  dmTaxa.qTaxa.Close;
+  dmTaxa.qTaxa.SQL.Text := FilterText;
+  dmTaxa.qTaxa.Open;
+end;
+
+procedure TfrmTaxaEditor.pmfvFilterMultipleVernacularClick(Sender: TObject);
+var
+  FilterText: String;
+  FLang: Integer;
+begin
+  FLang := 0;
+  FilterText :=
+    'SELECT z.*, ' +
+      'u.full_name AS parent_taxon_name, ' +
+      'v.full_name AS valid_name, ' +
+      'o.full_name AS order_name, ' +
+      'f.full_name AS family_name, ' +
+      's.full_name AS subfamily_name, ' +
+      'n.full_name AS genero_name, ' +
+      'e.full_name AS species_name, ' +
+      'g.full_name AS subspecies_group_name ' +
+    'FROM zoo_taxa AS z ' +
+    'LEFT JOIN zoo_taxa AS u ON z.parent_taxon_id = u.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS v ON z.valid_id = v.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS o ON z.order_id = o.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS f ON z.family_id = f.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS s ON z.subfamily_id = s.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS n ON z.genus_id = n.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS e ON z.species_id = e.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS g ON z.subspecies_group_id = g.taxon_id ' +
+    'LEFT JOIN vernacular_names vn ON vn.taxon_id = z.taxon_id AND vn.language_id = :language_id AND vn.active_status = 1 ' +
+    'WHERE z.active_status = 1 AND (z.rank_id BETWEEN 14 AND 17) ' +
+    'GROUP BY z.taxon_id ' +
+    'HAVING COUNT(vn.vernacular_id) > 1 ' +
+    'ORDER BY z.full_name;';
+
+  if FindDlg(tbLanguages, nil, FLang) then
+  begin
+    isFiltered := True;
+    dmTaxa.qTaxa.Close;
+    dmTaxa.qTaxa.SQL.Text := FilterText;
+    dmTaxa.qTaxa.ParamByName('language_id').AsInteger := FLang;
+    dmTaxa.qTaxa.Open;
+  end;
+end;
+
+procedure TfrmTaxaEditor.pmfvFilterNamesWithSlashClick(Sender: TObject);
+var
+  FilterText: String;
+  FLang: Integer;
+begin
+  FLang := GetKey('languages', 'language_id', 'language_name', 'Portuguese');
+  FilterText :=
+    'SELECT z.*, ' +
+      'u.full_name AS parent_taxon_name, ' +
+      'v.full_name AS valid_name, ' +
+      'o.full_name AS order_name, ' +
+      'f.full_name AS family_name, ' +
+      's.full_name AS subfamily_name, ' +
+      'n.full_name AS genero_name, ' +
+      'e.full_name AS species_name, ' +
+      'g.full_name AS subspecies_group_name ' +
+    'FROM zoo_taxa AS z ' +
+    'LEFT JOIN zoo_taxa AS u ON z.parent_taxon_id = u.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS v ON z.valid_id = v.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS o ON z.order_id = o.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS f ON z.family_id = f.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS s ON z.subfamily_id = s.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS n ON z.genus_id = n.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS e ON z.species_id = e.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS g ON z.subspecies_group_id = g.taxon_id ' +
+    'LEFT JOIN vernacular_names vn ON vn.taxon_id = z.taxon_id AND vn.language_id = :language_id AND vn.active_status = 1 ' +
+    'WHERE z.active_status = 1 AND vn.vernacular_name LIKE ''% / %'' ' +
+    'ORDER BY z.full_name;';
+
+  isFiltered := True;
+  dmTaxa.qTaxa.Close;
+  dmTaxa.qTaxa.SQL.Text := FilterText;
+  dmTaxa.qTaxa.ParamByName('language_id').AsInteger := FLang;
+  dmTaxa.qTaxa.Open;
+end;
+
+procedure TfrmTaxaEditor.pmfvFilterWithoutPreferredClick(Sender: TObject);
+var
+  FilterText: String;
+  FLang: Integer;
+begin
+  FLang := 0;
+  FilterText :=
+    'SELECT z.*, ' +
+      'u.full_name AS parent_taxon_name, ' +
+      'v.full_name AS valid_name, ' +
+      'o.full_name AS order_name, ' +
+      'f.full_name AS family_name, ' +
+      's.full_name AS subfamily_name, ' +
+      'n.full_name AS genero_name, ' +
+      'e.full_name AS species_name, ' +
+      'g.full_name AS subspecies_group_name ' +
+    'FROM zoo_taxa AS z ' +
+    'LEFT JOIN zoo_taxa AS u ON z.parent_taxon_id = u.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS v ON z.valid_id = v.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS o ON z.order_id = o.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS f ON z.family_id = f.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS s ON z.subfamily_id = s.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS n ON z.genus_id = n.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS e ON z.species_id = e.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS g ON z.subspecies_group_id = g.taxon_id ' +
+    'JOIN vernacular_names vn ON vn.taxon_id = z.taxon_id AND vn.language_id = :language_id AND vn.active_status = 1 ' +
+    'WHERE z.active_status = 1 AND (z.rank_id BETWEEN 14 AND 17) ' +
+    'GROUP BY z.taxon_id ' +
+    'HAVING SUM(vn.preferred) = 0 ' +
+    'ORDER BY z.full_name;';
+
+  if FindDlg(tbLanguages, nil, FLang) then
+  begin
+    isFiltered := True;
+    dmTaxa.qTaxa.Close;
+    dmTaxa.qTaxa.SQL.Text := FilterText;
+    dmTaxa.qTaxa.ParamByName('language_id').AsInteger := FLang;
+    dmTaxa.qTaxa.Open;
+  end;
+end;
+
+procedure TfrmTaxaEditor.pmfvFilterWithoutVernacularClick(Sender: TObject);
+var
+  FilterText: String;
+begin
+  FilterText :=
+    'SELECT z.*, ' +
+      //'z2.full_name AS taxon_name, ' +
+      'u.full_name AS parent_taxon_name, ' +
+      'v.full_name AS valid_name, ' +
+      'o.full_name AS order_name, ' +
+      'f.full_name AS family_name, ' +
+      's.full_name AS subfamily_name, ' +
+      'n.full_name AS genero_name, ' +
+      'e.full_name AS species_name, ' +
+      'g.full_name AS subspecies_group_name ' +
+    'FROM zoo_taxa AS z ' +
+    //'LEFT JOIN zoo_taxa_synonyms AS z2 ON z.taxon_id = z2.taxon_id AND z2.valid_status = 1 ' +
+    'LEFT JOIN zoo_taxa AS u ON z.parent_taxon_id = u.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS v ON z.valid_id = v.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS o ON z.order_id = o.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS f ON z.family_id = f.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS s ON z.subfamily_id = s.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS n ON z.genus_id = n.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS e ON z.species_id = e.taxon_id ' +
+    'LEFT JOIN zoo_taxa AS g ON z.subspecies_group_id = g.taxon_id ' +
+    'LEFT JOIN vernacular_names vn ON vn.taxon_id = z.taxon_id AND vn.active_status = 1 ' +
+    'WHERE vn.vernacular_id ISNULL AND z.active_status = 1 AND (z.rank_id >= 14 AND z.rank_id <= 16)';
+
+  isFiltered := True;
+  dmTaxa.qTaxa.Close;
+  dmTaxa.qTaxa.SQL.Text := FilterText;
+  dmTaxa.qTaxa.Open;
 end;
 
 procedure TfrmTaxaEditor.pmgMarkAllClick(Sender: TObject);
@@ -2386,38 +2654,16 @@ begin
     pmExport.Popup(X, Y);
 end;
 
-procedure TfrmTaxaEditor.sbFilterWithoutVernacularClick(Sender: TObject);
-var
-  FilterText: String;
+procedure TfrmTaxaEditor.sbFilterSynonymClick(Sender: TObject);
 begin
-  FilterText :=
-    'SELECT z.*, ' +
-      'z2.full_name AS taxon_name, ' +
-      'u.full_name AS parent_taxon_name, ' +
-      'v.full_name AS valid_name, ' +
-      'o.full_name AS order_name, ' +
-      'f.full_name AS family_name, ' +
-      's.full_name AS subfamily_name, ' +
-      'n.full_name AS genero_name, ' +
-      'e.full_name AS species_name, ' +
-      'g.full_name AS subspecies_group_name ' +
-    'FROM zoo_taxa AS z ' +
-    'LEFT JOIN zoo_taxa_synonyms AS z2 ON z.taxon_id = z2.taxon_id AND z2.valid_status = 1 ' +
-    'LEFT JOIN zoo_taxa AS u ON z.parent_taxon_id = u.taxon_id ' +
-    'LEFT JOIN zoo_taxa AS v ON z.valid_id = v.taxon_id ' +
-    'LEFT JOIN zoo_taxa AS o ON z.order_id = o.taxon_id ' +
-    'LEFT JOIN zoo_taxa AS f ON z.family_id = f.taxon_id ' +
-    'LEFT JOIN zoo_taxa AS s ON z.subfamily_id = s.taxon_id ' +
-    'LEFT JOIN zoo_taxa AS n ON z.genus_id = n.taxon_id ' +
-    'LEFT JOIN zoo_taxa AS e ON z.species_id = e.taxon_id ' +
-    'LEFT JOIN zoo_taxa AS g ON z.subspecies_group_id = g.taxon_id ' +
-    'LEFT JOIN vernacular_names vn ON vn.taxon_id = z.taxon_id AND vn.active_status = 1 ' +
-    'WHERE vn.vernacular_id IS NULL AND z.active_status = 1 AND (z.rank_id >= 14 AND z.rank_id <= 16)';
+  with sbFilterSynonym.ClientToScreen(point(0, sbFilterSynonym.Height + 1)) do
+    pmFilterSyn.Popup(X, Y);
+end;
 
-  isFiltered := True;
-  dmTaxa.qTaxa.Close;
-  dmTaxa.qTaxa.SQL.Text := FilterText;
-  dmTaxa.qTaxa.Open;
+procedure TfrmTaxaEditor.sbFilterVernacularClick(Sender: TObject);
+begin
+  with sbFilterVernacular.ClientToScreen(point(0, sbFilterVernacular.Height + 1)) do
+    pmFilterVerna.Popup(X, Y);
 end;
 
 procedure TfrmTaxaEditor.sbFirstRecordClick(Sender: TObject);
@@ -3382,8 +3628,8 @@ begin
     else
     begin
       aGroup := FSearchTaxa.Fields.Add(TSearchGroup.Create);
-      FSearchTaxa.Fields[aGroup].Fields.Add(TSearchField.Create('taxon_name', 'Scientific name', sdtText, FCriteria,
-        True, aValue));
+      FSearchTaxa.Fields[aGroup].Fields.Add(TSearchField.Create('full_name', 'Scientific name', sdtText, FCriteria,
+        False, aValue));
       FSearchTaxa.Fields[aGroup].Fields.Add(TSearchField.Create('ebird_code', 'eBird code', sdtText, FCriteria,
         False, aValue));
       FSearchTaxa.Fields[aGroup].Fields.Add(TSearchField.Create('quick_code', 'Quick code', sdtText, FCriteria,
@@ -3398,7 +3644,7 @@ begin
     AddSortedField(tbZooTaxa, 'sort_num', sdAscending)
   else
   if pmtSortAlphabetical.Checked then
-    AddSortedField(tbZooTaxa, 'taxon_name', sdAscending, '', True);
+    AddSortedField(tbZooTaxa, 'full_name', sdAscending);
 
   Result := FSearchTaxa.RunSearch > 0;
 
@@ -3447,6 +3693,19 @@ begin
         sbShowQuickFilters.Enabled := True;
         sbShowImages.Enabled := True;
         sbShowRecycle.Enabled := True;
+
+        sbAddVernacular.Enabled := False;
+        sbEditVernacular.Enabled := False;
+        sbDelVernacular.Enabled := False;
+        sbFilterVernacular.Enabled := False;
+
+        sbAddSynonym.Enabled := False;
+        sbDelSynonym.Enabled := False;
+
+        sbEditCountry.Enabled := False;
+        sbDelCountry.Enabled := False;
+
+        sbEditHierarchy.Enabled := False;
       end;
 
       sbCancelRecord.Visible := False;
@@ -3483,6 +3742,19 @@ begin
         sbShowQuickFilters.Enabled := True;
         sbShowImages.Enabled := True;
         sbShowRecycle.Enabled := True;
+
+        sbAddVernacular.Enabled := (not aDataSet.IsEmpty);
+        sbEditVernacular.Enabled := (not dmTaxa.qVernacular.IsEmpty);
+        sbDelVernacular.Enabled := (not dmTaxa.qVernacular.IsEmpty);
+        sbFilterVernacular.Enabled := (not aDataSet.IsEmpty);
+
+        sbAddSynonym.Enabled := (not aDataSet.IsEmpty);
+        sbDelSynonym.Enabled := (not dmTaxa.qSynonyms.IsEmpty);
+
+        sbEditCountry.Enabled := (not aDataSet.IsEmpty);
+        sbDelCountry.Enabled := (not dmTaxa.qTaxonCountries.IsEmpty);
+
+        sbEditHierarchy.Enabled := (not aDataSet.IsEmpty);
       end;
 
       sbSaveRecord.Visible := False;
@@ -3519,6 +3791,19 @@ begin
         sbShowQuickFilters.Enabled := False;
         sbShowImages.Enabled := False;
         sbShowRecycle.Enabled := False;
+
+        sbAddVernacular.Enabled := False;
+        sbEditVernacular.Enabled := False;
+        sbDelVernacular.Enabled := False;
+        sbFilterVernacular.Enabled := False;
+
+        sbAddSynonym.Enabled := False;
+        sbDelSynonym.Enabled := False;
+
+        sbEditCountry.Enabled := False;
+        sbDelCountry.Enabled := False;
+
+        sbEditHierarchy.Enabled := False;
       end;
 
       sbCancelRecord.Visible := True;
@@ -3545,6 +3830,13 @@ begin
   pmgLump.Enabled := sbLumpTaxon.Enabled;
   pmgMove.Enabled := sbMoveTaxon.Enabled;
 
+  pmsAddName.Enabled := sbAddSynonym.Enabled;
+  pmsDelName.Enabled := sbDelSynonym.Enabled;
+
+  pmvAddVernacular.Enabled := sbAddVernacular.Enabled;
+  pmvEditVernacular.Enabled := sbEditVernacular.Enabled;
+  pmvDelVernacular.Enabled := sbDelVernacular.Enabled;
+
   if (nbPages.PageIndex = 0) then
   begin
     if dmTaxa.qTaxa.RecordCount > 0 then
@@ -3558,10 +3850,12 @@ end;
 
 procedure TfrmTaxaEditor.UpdateTree;
 var
+  FSciName: String;
   node, parentNode: TTreeNode;
   Qry: TSQLQuery;
 begin
   tvHierarchy.Items.Clear;
+  FSciName := '';
 
   if not (dsTaxa.DataSet.Active) or (dmTaxa.qTaxa.RecordCount = 0) then
     Exit;
@@ -3570,23 +3864,38 @@ begin
   begin
     if dmTaxa.qTaxa.FieldByName('order_id').AsInteger > 0 then
     begin
-      node := tvHierarchy.Items.Add(nil, GetName('zoo_taxa', 'full_name', 'taxon_id', dmTaxa.qTaxa.FieldByName('order_id').AsInteger));
+      FSciName := GetName('zoo_taxa', 'full_name', 'taxon_id', dmTaxa.qTaxa.FieldByName('order_id').AsInteger);
+      node := tvHierarchy.Items.Add(nil, FSciName);
+      if SameText(FSciName, dmTaxa.qTaxa.FieldByName('full_name').AsString) then
+        tvHierarchy.Select(node);
       if dmTaxa.qTaxa.FieldByName('family_id').AsInteger > 0 then
       begin
         parentNode := node;
-        node := tvHierarchy.Items.AddChild(parentNode, GetName('zoo_taxa', 'full_name', 'taxon_id', dmTaxa.qTaxa.FieldByName('family_id').AsInteger));
+        FSciName := GetName('zoo_taxa', 'full_name', 'taxon_id', dmTaxa.qTaxa.FieldByName('family_id').AsInteger);
+        node := tvHierarchy.Items.AddChild(parentNode, FSciName);
+        if SameText(FSciName, dmTaxa.qTaxa.FieldByName('full_name').AsString) then
+          tvHierarchy.Select(node);
         if dmTaxa.qTaxa.FieldByName('genus_id').AsInteger > 0 then
         begin
           parentNode := node;
-          node := tvHierarchy.Items.AddChild(parentNode, GetName('zoo_taxa', 'full_name', 'taxon_id', dmTaxa.qTaxa.FieldByName('genus_id').AsInteger));
+          FSciName := GetName('zoo_taxa', 'full_name', 'taxon_id', dmTaxa.qTaxa.FieldByName('genus_id').AsInteger);
+          node := tvHierarchy.Items.AddChild(parentNode, FSciName);
+          if SameText(FSciName, dmTaxa.qTaxa.FieldByName('full_name').AsString) then
+            tvHierarchy.Select(node);
           if dmTaxa.qTaxa.FieldByName('species_id').AsInteger > 0 then
           begin
             parentNode := node;
-            node := tvHierarchy.Items.AddChild(parentNode, GetName('zoo_taxa', 'full_name', 'taxon_id', dmTaxa.qTaxa.FieldByName('species_id').AsInteger));
+            FSciName := GetName('zoo_taxa', 'full_name', 'taxon_id', dmTaxa.qTaxa.FieldByName('species_id').AsInteger);
+            node := tvHierarchy.Items.AddChild(parentNode, FSciName);
+            if SameText(FSciName, dmTaxa.qTaxa.FieldByName('full_name').AsString) then
+              tvHierarchy.Select(node);
             if dmTaxa.qTaxa.FieldByName('subspecies_group_id').AsInteger > 0 then
             begin
               parentNode := node;
-              node := tvHierarchy.Items.AddChild(parentNode, GetName('zoo_taxa', 'full_name', 'taxon_id', dmTaxa.qTaxa.FieldByName('subspecies_group_id').AsInteger));
+              FSciName := GetName('zoo_taxa', 'full_name', 'taxon_id', dmTaxa.qTaxa.FieldByName('subspecies_group_id').AsInteger);
+              node := tvHierarchy.Items.AddChild(parentNode, FSciName);
+              if SameText(FSciName, dmTaxa.qTaxa.FieldByName('full_name').AsString) then
+                tvHierarchy.Select(node);
             end;
           end;
         end;
@@ -3599,15 +3908,20 @@ begin
       Add('SELECT full_name FROM zoo_taxa');
       Add('WHERE (parent_taxon_id = :taxon_id) AND (accepted_status = 1) AND (active_status = 1)');
       Add('ORDER BY full_name ASC');
-      ParamByName('taxon_id').AsInteger := dmTaxa.qTaxa.FieldByName('taxon_id').AsInteger;
+      if dmTaxa.qTaxa.FieldByName('rank_id').AsInteger = 15 then
+        ParamByName('taxon_id').AsInteger := dmTaxa.qTaxa.FieldByName('parent_taxon_id').AsInteger
+      else
+        ParamByName('taxon_id').AsInteger := dmTaxa.qTaxa.FieldByName('taxon_id').AsInteger;
       Open;
-      if (RecordCount > 0) then
+      if not IsEmpty then
       begin
         parentNode := node;
         First;
         while not EOF do
         begin
-          tvHierarchy.Items.AddChild(parentNode, FieldByName('full_name').AsString);
+          node := tvHierarchy.Items.AddChild(parentNode, FieldByName('full_name').AsString);
+          if SameText(FieldByName('full_name').AsString, dmTaxa.qTaxa.FieldByName('full_name').AsString) then
+            tvHierarchy.Select(node);
           Next;
         end;
       end;

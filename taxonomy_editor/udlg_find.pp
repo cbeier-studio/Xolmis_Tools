@@ -47,6 +47,7 @@ type
     procedure SetSelect(const aSQL: TStrings; aFilter: TFilterValue; aCriteria: TCriteriaType);
     procedure SetupFields(aKeyField, aNameField: String; aFormattedNameField: String = '');
     function GetCriteria(aCriteria: TCriteriaType): String;
+    procedure FindLanguage(aSQL: TStrings; aFilter: TFilterValue; aCriteria: TCriteriaType);
     procedure FindTaxonRanks(aSQL: TStrings; aFilter: TFilterValue; aCriteria: TCriteriaType);
     procedure FindTaxa(aSQL: TStrings; aFilter: TFilterValue; aCriteria: TCriteriaType);
     procedure SetupResult(aKeyField, aNameField: String);
@@ -88,6 +89,33 @@ begin
   begin
     sbOptions.Visible := False;
     qFind.Close;
+  end;
+end;
+
+procedure TdlgFind.FindLanguage(aSQL: TStrings; aFilter: TFilterValue; aCriteria: TCriteriaType);
+var
+  Operador: String;
+begin
+  Operador := CRITERIA_OPERATORS[aCriteria];
+
+  with aSQL do
+  begin
+    Add('SELECT language_id, language_name FROM languages ');
+    case aFilter of
+      fvNone:
+        ; // do nothing
+      fvReset:
+        begin
+          Add('WHERE (language_name ' + Operador + ' :VALPARAM) ');
+          Add('AND (active_status = 1)');
+        end;
+      fvAll:
+        Add('WHERE (active_status = 1)');
+      fvMarked:
+        Add('WHERE (marked_status = 1) AND (active_status = 1)');
+      fvDeleted:
+        Add('WHERE (active_status = 0)');
+    end;
   end;
 end;
 
@@ -338,6 +366,8 @@ begin
   end;
 
   case FTableType of
+    tbLanguages:
+      SetupFields('language_id', 'language_name');
     tbTaxonRanks:
       SetupFields('rank_id', 'rank_name');
     tbZooTaxa:
@@ -520,6 +550,8 @@ begin
     Clear;
 
     case FTableType of
+      tbLanguages:
+        FindLanguage(aSQL, aFilter, aCriteria);
       tbTaxonRanks:
         FindTaxonRanks(aSQL, aFilter, aCriteria);
       tbZooTaxa:
@@ -549,8 +581,8 @@ begin
   FKeySelected := qFind.FieldByName(aKeyField).AsInteger;
   FNameSelected := qFind.FieldByName(aNameField).AsString;
 
-  if (FTableType = tbZooTaxa) then
-    FNameSelected := GetName('zoo_taxa', 'full_name', 'taxon_id', FKeySelected);
+  //if (FTableType = tbZooTaxa) then
+  //  FNameSelected := GetName('zoo_taxa', 'full_name', 'taxon_id', FKeySelected);
 end;
 
 procedure TdlgFind.TimerFindTimer(Sender: TObject);
@@ -565,6 +597,8 @@ begin
   if (qFind.RecordCount > 0) then
   begin
     case FTableType of
+      tbLanguages:
+        SetupResult('language_id', 'language_name');
       tbTaxonRanks:
         SetupResult('rank_id', 'rank_name');
       tbZooTaxa:

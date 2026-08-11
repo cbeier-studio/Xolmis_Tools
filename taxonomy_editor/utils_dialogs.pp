@@ -7,7 +7,7 @@ interface
 uses
   Classes, SysUtils, DB, SQLDB, Controls, StdCtrls, EditBtn,
   {$IFDEF MSWINDOWS} Windows, DwmApi, Messages,{$ENDIF}
-  Forms, Dialogs, utils_taxonomy;
+  Forms, Dialogs, data_types, utils_taxonomy;
 
 {$IFDEF MSWINDOWS}
 type
@@ -22,6 +22,7 @@ const
   DWMWA_WINDOW_CORNER_PREFERENCE = 33; // [set] WINDOW_CORNER_PREFERENCE, Controls the policy that rounds top-level window corners
 {$ENDIF}
 
+  function FindDlg(aTableType: TTableType; aControl: TControl; var aResultKey: Integer; const aInitialValue: String = ''): Boolean;
   function FindTaxonDlg(aFiltro: TTaxonFilters; aControl: TControl;
     UseValid: Boolean; var aResultKey: Integer; const aInitialValue: String = ''): Boolean; overload;
   function FindTaxonDlg(aFiltro: TTaxonFilters; aControl: TControl; aDataset: TDataset;
@@ -36,7 +37,55 @@ const
 implementation
 
 uses
-  data_types, utils_global, udm_taxa, udlg_find;
+  utils_global, udm_taxa, udlg_find;
+
+function FindDlg(aTableType: TTableType; aControl: TControl; var aResultKey: Integer; const aInitialValue: String
+  ): Boolean;
+var
+  PControl: TPoint;
+begin
+  Result := False;
+  {$IFDEF DEBUG}
+  LogDebug('OPEN DIALOG: Find taxon');
+  {$ENDIF}
+  dlgFind := TdlgFind.Create(nil);
+  with dlgFind do
+  try
+    TableType := aTableType;
+    //GetFormPosition(aControl, WindowPos);
+    if Assigned(aControl) then
+    begin
+      //PControl := aControl.ClientToScreen(Point(aControl.Left, aControl.Top));
+      PControl := aControl.ClientOrigin;
+      SetDialogPosition(PControl.X, PControl.Y, aControl.Width, aControl.Height);
+    end
+    else
+      Position := poScreenCenter;
+    InitialValue := aInitialValue;
+    if ShowModal = mrOK then
+    begin
+      aResultKey := dlgFind.KeySelected;
+      if Assigned(aControl) then
+        if aControl is TEditButton then
+        begin
+          TEditButton(aControl).Text := dlgFind.NameSelected;
+          TEditButton(aControl).Modified := True;
+        end
+        else
+        if aControl is TCustomEdit then
+        begin
+          TCustomEdit(aControl).Text := dlgFind.NameSelected;
+          TCustomEdit(aControl).Modified := True;
+        end;
+      Result := True;
+    end;
+  finally
+    FreeAndNil(dlgFind);
+    {$IFDEF DEBUG}
+    LogDebug('CLOSE DIALOG: Find taxon');
+    {$ENDIF}
+  end;
+end;
 
 function FindTaxonDlg(aFiltro: TTaxonFilters; aControl: TControl; UseValid: Boolean; var aResultKey: Integer;
   const aInitialValue: String): Boolean;

@@ -722,6 +722,7 @@ begin
     FDataSet.Close;
 
   GetSQLString;
+  //FDataSet.SQL.SaveToFile(AppDataDir + 'sqlquery.txt');
 
   FDataSet.Open;
   Result := FDataSet.RecordCount;

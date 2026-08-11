@@ -169,7 +169,6 @@ type
     qTaxasubspecies_group_id: TLongintField;
     qTaxataxon_concept_id: TStringField;
     qTaxataxon_id: TLongintField;
-    qTaxataxon_name: TStringField;
     qTaxaupdate_date: TDateTimeField;
     qTaxonCountries: TSQLQuery;
     qTaxonCountriesactive_status: TBooleanField;

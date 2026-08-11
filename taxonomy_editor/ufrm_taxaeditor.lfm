@@ -59,7 +59,7 @@ object frmTaxaEditor: TfrmTaxaEditor
             Top = 0
             Width = 312
             HorzScrollBar.Page = 166
-            VertScrollBar.Page = 436
+            VertScrollBar.Page = 387
             Align = alClient
             BorderStyle = bsNone
             ChildSizing.LeftRightSpacing = 8
@@ -282,107 +282,6 @@ object frmTaxaEditor: TfrmTaxaEditor
                 OnClick = rbMarkedYesClick
               end
             end
-            object pHasSynonymsFilter: TBCPanel
-              AnchorSideLeft.Control = sboxTaxaFilters
-              AnchorSideTop.Control = pExtinctFilter
-              AnchorSideTop.Side = asrBottom
-              AnchorSideRight.Control = sboxTaxaFilters
-              AnchorSideRight.Side = asrBottom
-              Left = 8
-              Height = 43
-              Top = 385
-              Width = 296
-              Anchors = [akTop, akLeft, akRight]
-              BorderSpacing.Bottom = 6
-              ChildSizing.LeftRightSpacing = 16
-              ChildSizing.TopBottomSpacing = 12
-              ChildSizing.HorizontalSpacing = 8
-              Background.Color = clWhite
-              Background.Gradient1.StartColor = clWhite
-              Background.Gradient1.EndColor = clBlack
-              Background.Gradient1.GradientType = gtLinear
-              Background.Gradient1.Point1XPercent = 0
-              Background.Gradient1.Point1YPercent = 0
-              Background.Gradient1.Point2XPercent = 0
-              Background.Gradient1.Point2YPercent = 100
-              Background.Gradient2.StartColor = clWhite
-              Background.Gradient2.EndColor = clBlack
-              Background.Gradient2.GradientType = gtLinear
-              Background.Gradient2.Point1XPercent = 0
-              Background.Gradient2.Point1YPercent = 0
-              Background.Gradient2.Point2XPercent = 0
-              Background.Gradient2.Point2YPercent = 100
-              Background.Gradient1EndPercent = 35
-              Background.Style = bbsColor
-              BevelInner = bvNone
-              BevelOuter = bvNone
-              BevelWidth = 1
-              Border.Color = 13750737
-              Border.Style = bboSolid
-              BorderBCStyle = bpsBorder
-              FontEx.Color = clDefault
-              FontEx.FontQuality = fqSystemClearType
-              FontEx.Shadow = False
-              FontEx.ShadowRadius = 5
-              FontEx.ShadowOffsetX = 5
-              FontEx.ShadowOffsetY = 5
-              FontEx.Style = []
-              ParentBackground = False
-              Rounding.RoundX = 8
-              Rounding.RoundY = 8
-              TabOrder = 2
-              object icoBandSizeFilter12: TImage
-                Left = 16
-                Height = 19
-                Top = 12
-                Width = 16
-                Align = alLeft
-                AutoSize = True
-                Center = True
-                ImageIndex = 48
-                Images = bMenu
-              end
-              object lblHasSynonymsFilter: TLabel
-                Left = 40
-                Height = 19
-                Top = 12
-                Width = 84
-                Align = alLeft
-                Caption = 'Have synonyms'
-                Layout = tlCenter
-                ParentColor = False
-              end
-              object rbHasSynonymsAll: TRadioButton
-                Left = 162
-                Height = 19
-                Top = 12
-                Width = 32
-                Align = alRight
-                Caption = 'All'
-                TabOrder = 0
-                OnClick = rbMarkedYesClick
-              end
-              object rbHasSynonymsYes: TRadioButton
-                Left = 202
-                Height = 19
-                Top = 12
-                Width = 36
-                Align = alRight
-                Caption = 'Yes'
-                TabOrder = 1
-                OnClick = rbMarkedYesClick
-              end
-              object rbHasSynonymsNo: TRadioButton
-                Left = 246
-                Height = 19
-                Top = 12
-                Width = 34
-                Align = alRight
-                Caption = 'No'
-                TabOrder = 2
-                OnClick = rbMarkedYesClick
-              end
-            end
             object pMarkedFilter: TBCPanel
               AnchorSideLeft.Control = sboxTaxaFilters
               AnchorSideTop.Control = sboxTaxaFilters
@@ -431,7 +330,7 @@ object frmTaxaEditor: TfrmTaxaEditor
               ParentBackground = False
               Rounding.RoundX = 8
               Rounding.RoundY = 8
-              TabOrder = 3
+              TabOrder = 2
               object icoMarkedFilter: TImage
                 Left = 16
                 Height = 19
@@ -533,7 +432,7 @@ object frmTaxaEditor: TfrmTaxaEditor
               ParentBackground = False
               Rounding.RoundX = 8
               Rounding.RoundY = 8
-              TabOrder = 4
+              TabOrder = 3
               object icoAcceptedFilter: TImage
                 Left = 16
                 Height = 19
@@ -679,8 +578,10 @@ object frmTaxaEditor: TfrmTaxaEditor
           Top = 45
           Width = 346
           Anchors = [akTop, akLeft, akRight]
+          ReadOnly = True
           ScrollBars = ssAutoVertical
           TabOrder = 2
+          Options = [tvoAutoItemHeight, tvoHideSelection, tvoKeepCollapsedNodes, tvoReadOnly, tvoShowButtons, tvoShowLines, tvoShowRoot, tvoToolTips, tvoThemedDraw]
         end
         object lblTitleSynonyms: TLabel
           AnchorSideLeft.Control = pDetails
@@ -771,6 +672,25 @@ object frmTaxaEditor: TfrmTaxaEditor
           Font.Height = -16
           ParentFont = False
         end
+        object sbFilterSynonym: TSpeedButton
+          AnchorSideLeft.Control = lblTitleSynonyms
+          AnchorSideLeft.Side = asrBottom
+          AnchorSideTop.Control = tvHierarchy
+          AnchorSideTop.Side = asrBottom
+          Left = 97
+          Height = 26
+          Top = 384
+          Width = 56
+          AutoSize = True
+          BorderSpacing.Left = 16
+          BorderSpacing.Right = 16
+          Caption = 'Filter'
+          DisabledImageIndex = 37
+          Flat = True
+          Images = bMenu
+          ImageIndex = 36
+          OnClick = sbFilterSynonymClick
+        end
       end
       object pTaxaList: TPanel
         Left = 0
@@ -805,7 +725,7 @@ object frmTaxaEditor: TfrmTaxaEditor
               ReadOnly = True
               Title.Caption = 'Scientific name'
               Width = 360
-              FieldName = 'taxon_name'
+              FieldName = 'full_name'
             end          
             item
               Title.Caption = 'formatted_name'
@@ -869,7 +789,7 @@ object frmTaxaEditor: TfrmTaxaEditor
           Height = 945
           Top = 103
           Width = 729
-          HorzScrollBar.Page = 397
+          HorzScrollBar.Page = 347
           VertScrollBar.Increment = 86
           VertScrollBar.Page = 740
           Anchors = [akTop, akLeft, akRight, akBottom]
@@ -1091,7 +1011,7 @@ object frmTaxaEditor: TfrmTaxaEditor
                   item
                     ReadOnly = True
                     Title.Caption = 'Vernacular name'
-                    Width = 404
+                    Width = 284
                     FieldName = 'vernacular_name'
                   end                
                   item
@@ -1100,10 +1020,17 @@ object frmTaxaEditor: TfrmTaxaEditor
                     Title.Caption = 'Preferred'
                     Width = 80
                     FieldName = 'preferred'
+                  end                
+                  item
+                    SizePriority = 0
+                    Title.Caption = 'Inserted'
+                    Width = 120
+                    FieldName = 'insert_date'
                   end>
                 DataSource = dmTaxa.dsVernacular
                 FixedCols = 0
                 Options = [dgEditing, dgTitles, dgColumnResize, dgColumnMove, dgRowLines, dgTabs, dgConfirmDelete, dgCancelOnExit, dgDisableDelete, dgRowHighlight, dgThumbTracking, dgDisplayMemoText]
+                PopupMenu = pmGridVerna
                 Scrollbars = ssVertical
                 TabOrder = 0
                 TitleStyle = tsNative
@@ -1144,23 +1071,23 @@ object frmTaxaEditor: TfrmTaxaEditor
                 ImageIndex = 2
                 OnClick = sbEditVernacularClick
               end
-              object sbFilterWithoutVernacular: TSpeedButton
+              object sbFilterVernacular: TSpeedButton
                 AnchorSideLeft.Control = lbltVernacular
                 AnchorSideLeft.Side = asrBottom
                 AnchorSideTop.Control = ptVernacular
                 Left = 156
                 Height = 26
                 Top = 0
-                Width = 193
+                Width = 56
                 AutoSize = True
                 BorderSpacing.Left = 16
                 BorderSpacing.Right = 16
-                Caption = 'Taxa without vernacular names'
+                Caption = 'Filter'
                 DisabledImageIndex = 37
                 Flat = True
                 Images = bMenu
                 ImageIndex = 36
-                OnClick = sbFilterWithoutVernacularClick
+                OnClick = sbFilterVernacularClick
               end
               object sbAddVernacular: TSpeedButton
                 AnchorSideTop.Control = ptVernacular
@@ -1765,7 +1692,7 @@ object frmTaxaEditor: TfrmTaxaEditor
             Height = 21
             Top = 8
             Width = 113
-            DataField = 'taxon_name'
+            DataField = 'full_name'
             DataSource = dmTaxa.dsTaxa
             Font.Height = -16
             ParentFont = False
@@ -6228,11 +6155,28 @@ object frmTaxaEditor: TfrmTaxaEditor
     Top = 121
   end
   object pmGridNames: TPopupMenu
+    Images = bMenu
     Left = 200
     Top = 448
+    object pmsAddName: TMenuItem
+      Caption = 'Add name'
+      ImageIndex = 0
+      OnClick = sbAddSynonymClick
+    end
+    object Separator8: TMenuItem
+      Caption = '-'
+    end
     object pmgnSetCurrentName: TMenuItem
       Caption = 'Set as current name'
       OnClick = pmgnSetCurrentNameClick
+    end
+    object Separator9: TMenuItem
+      Caption = '-'
+    end
+    object pmsDelName: TMenuItem
+      Caption = 'Delete name'
+      ImageIndex = 4
+      OnClick = sbDelSynonymClick
     end
   end
   object pmExport: TPopupMenu
@@ -6286,5 +6230,60 @@ object frmTaxaEditor: TfrmTaxaEditor
     Options = [ofOverwritePrompt, ofEnableSizing]
     Left = 360
     Top = 328
+  end
+  object pmGridVerna: TPopupMenu
+    Images = bMenu
+    Left = 200
+    Top = 510
+    object pmvAddVernacular: TMenuItem
+      Caption = 'Add vernacular name'
+      ImageIndex = 0
+      OnClick = sbAddVernacularClick
+    end
+    object pmvEditVernacular: TMenuItem
+      Caption = 'Edit vernacular name'
+      ImageIndex = 2
+      OnClick = sbEditVernacularClick
+    end
+    object Separator7: TMenuItem
+      Caption = '-'
+    end
+    object pmvDelVernacular: TMenuItem
+      Caption = 'Delete vernacular name'
+      ImageIndex = 4
+      OnClick = sbDelVernacularClick
+    end
+  end
+  object pmFilterVerna: TPopupMenu
+    Left = 296
+    Top = 510
+    object pmfvFilterWithoutVernacular: TMenuItem
+      Caption = 'Taxa without vernacular names'
+      OnClick = pmfvFilterWithoutVernacularClick
+    end
+    object pmfvFilterMultipleVernacular: TMenuItem
+      Caption = 'Taxa with multiple names per language'
+      OnClick = pmfvFilterMultipleVernacularClick
+    end
+    object pmfvFilterWithoutPreferred: TMenuItem
+      Caption = 'Taxa without preferred name per language'
+      OnClick = pmfvFilterWithoutPreferredClick
+    end
+    object pmfvFilterNamesWithSlash: TMenuItem
+      Caption = 'Vernacular names with slash'
+      OnClick = pmfvFilterNamesWithSlashClick
+    end
+  end
+  object pmFilterSyn: TPopupMenu
+    Left = 296
+    Top = 448
+    object pmfsFilterWithSynonyms: TMenuItem
+      Caption = 'Taxa with synonyms'
+      OnClick = pmfsFilterWithSynonymsClick
+    end
+    object pmfsFilterWithoutSynonyms: TMenuItem
+      Caption = 'Taxa without synonyms'
+      OnClick = pmfsFilterWithoutSynonymsClick
+    end
   end
 end

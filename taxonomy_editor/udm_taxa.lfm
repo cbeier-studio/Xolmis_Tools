@@ -214,7 +214,6 @@ object dmTaxa: TdmTaxa
     Transaction = sqlTrans
     SQL.Strings = (
       'SELECT z.*,'
-      '    z2.full_name AS taxon_name,'
       '    u.full_name AS parent_taxon_name,'
       '    v.full_name AS valid_name,'
       '    o.full_name AS order_name,'
@@ -224,7 +223,6 @@ object dmTaxa: TdmTaxa
       '    e.full_name AS species_name,'
       '    g.full_name AS subspecies_group_name'
       'FROM zoo_taxa AS z'
-      'LEFT JOIN zoo_taxa_synonyms AS z2 ON z.taxon_id = z2.taxon_id AND z2.valid_status = 1'
       'LEFT JOIN zoo_taxa AS u ON z.parent_taxon_id = u.taxon_id'
       'LEFT JOIN zoo_taxa AS v ON z.valid_id = v.taxon_id'
       'LEFT JOIN zoo_taxa AS o ON z.order_id = o.taxon_id'
@@ -234,7 +232,7 @@ object dmTaxa: TdmTaxa
       'LEFT JOIN zoo_taxa AS e ON z.species_id = e.taxon_id'
       'LEFT JOIN zoo_taxa AS g ON z.subspecies_group_id = g.taxon_id'
       'WHERE (z.active_status = 1)'
-      'ORDER BY taxon_name ASC'
+      'ORDER BY z.full_name ASC'
     )
     InsertSQL.Strings = (
       'INSERT INTO zoo_taxa ('
@@ -335,20 +333,10 @@ object dmTaxa: TdmTaxa
       ReadOnly = False
       Required = False
     end
-    object qTaxataxon_name: TStringField
-      FieldKind = fkData
-      FieldName = 'taxon_name'
-      Index = 2
-      LookupCache = False
-      ProviderFlags = [pfInWhere]
-      ReadOnly = False
-      Required = False
-      Size = 100
-    end
     object qTaxafull_name: TStringField
       FieldKind = fkData
       FieldName = 'full_name'
-      Index = 3
+      Index = 2
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -358,7 +346,7 @@ object dmTaxa: TdmTaxa
     object qTaxaauthorship: TStringField
       FieldKind = fkData
       FieldName = 'authorship'
-      Index = 4
+      Index = 3
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -368,7 +356,7 @@ object dmTaxa: TdmTaxa
     object qTaxaformatted_name: TStringField
       FieldKind = fkData
       FieldName = 'formatted_name'
-      Index = 5
+      Index = 4
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -378,7 +366,7 @@ object dmTaxa: TdmTaxa
     object qTaxataxon_concept_id: TStringField
       FieldKind = fkData
       FieldName = 'taxon_concept_id'
-      Index = 6
+      Index = 5
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -388,7 +376,7 @@ object dmTaxa: TdmTaxa
     object qTaxaquick_code: TStringField
       FieldKind = fkData
       FieldName = 'quick_code'
-      Index = 7
+      Index = 6
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -398,7 +386,7 @@ object dmTaxa: TdmTaxa
     object qTaxarank_id: TLongintField
       FieldKind = fkData
       FieldName = 'rank_id'
-      Index = 8
+      Index = 7
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -407,7 +395,7 @@ object dmTaxa: TdmTaxa
     object qTaxaparent_taxon_id: TLongintField
       FieldKind = fkData
       FieldName = 'parent_taxon_id'
-      Index = 9
+      Index = 8
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -416,7 +404,7 @@ object dmTaxa: TdmTaxa
     object qTaxaparent_taxon_name: TStringField
       FieldKind = fkData
       FieldName = 'parent_taxon_name'
-      Index = 10
+      Index = 9
       LookupCache = False
       ProviderFlags = [pfInWhere]
       ReadOnly = False
@@ -426,7 +414,7 @@ object dmTaxa: TdmTaxa
     object qTaxaiucn_status: TStringField
       FieldKind = fkData
       FieldName = 'iucn_status'
-      Index = 11
+      Index = 10
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -438,7 +426,7 @@ object dmTaxa: TdmTaxa
     object qTaxaextinct: TBooleanField
       FieldKind = fkData
       FieldName = 'extinct'
-      Index = 12
+      Index = 11
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -448,7 +436,7 @@ object dmTaxa: TdmTaxa
     object qTaxaextinction_year: TStringField
       FieldKind = fkData
       FieldName = 'extinction_year'
-      Index = 13
+      Index = 12
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -459,7 +447,7 @@ object dmTaxa: TdmTaxa
       Alignment = taLeftJustify
       FieldKind = fkData
       FieldName = 'sort_num'
-      Index = 14
+      Index = 13
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -469,7 +457,7 @@ object dmTaxa: TdmTaxa
     object qTaxaorder_id: TLongintField
       FieldKind = fkData
       FieldName = 'order_id'
-      Index = 15
+      Index = 14
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -478,7 +466,7 @@ object dmTaxa: TdmTaxa
     object qTaxafamily_id: TLongintField
       FieldKind = fkData
       FieldName = 'family_id'
-      Index = 16
+      Index = 15
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -487,7 +475,7 @@ object dmTaxa: TdmTaxa
     object qTaxasubfamily_id: TLongintField
       FieldKind = fkData
       FieldName = 'subfamily_id'
-      Index = 17
+      Index = 16
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -496,7 +484,7 @@ object dmTaxa: TdmTaxa
     object qTaxagenus_id: TLongintField
       FieldKind = fkData
       FieldName = 'genus_id'
-      Index = 18
+      Index = 17
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -505,7 +493,7 @@ object dmTaxa: TdmTaxa
     object qTaxaspecies_id: TLongintField
       FieldKind = fkData
       FieldName = 'species_id'
-      Index = 19
+      Index = 18
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -514,7 +502,7 @@ object dmTaxa: TdmTaxa
     object qTaxasubspecies_group_id: TLongintField
       FieldKind = fkData
       FieldName = 'subspecies_group_id'
-      Index = 20
+      Index = 19
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -523,7 +511,7 @@ object dmTaxa: TdmTaxa
     object qTaxaincertae_sedis: TLongintField
       FieldKind = fkData
       FieldName = 'incertae_sedis'
-      Index = 21
+      Index = 20
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -532,7 +520,7 @@ object dmTaxa: TdmTaxa
     object qTaxaebird_code: TStringField
       FieldKind = fkData
       FieldName = 'ebird_code'
-      Index = 22
+      Index = 21
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -542,7 +530,7 @@ object dmTaxa: TdmTaxa
       DisplayLabel = 'Accepted'
       FieldKind = fkData
       FieldName = 'accepted_status'
-      Index = 23
+      Index = 22
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -552,7 +540,7 @@ object dmTaxa: TdmTaxa
     object qTaxadistribution: TMemoField
       FieldKind = fkData
       FieldName = 'distribution'
-      Index = 24
+      Index = 23
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -563,7 +551,7 @@ object dmTaxa: TdmTaxa
     object qTaxainsert_date: TDateTimeField
       FieldKind = fkData
       FieldName = 'insert_date'
-      Index = 25
+      Index = 24
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -572,7 +560,7 @@ object dmTaxa: TdmTaxa
     object qTaxaupdate_date: TDateTimeField
       FieldKind = fkData
       FieldName = 'update_date'
-      Index = 26
+      Index = 25
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -581,7 +569,7 @@ object dmTaxa: TdmTaxa
     object qTaxaactive_status: TBooleanField
       FieldKind = fkData
       FieldName = 'active_status'
-      Index = 27
+      Index = 26
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
