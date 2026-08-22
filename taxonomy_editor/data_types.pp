@@ -41,7 +41,7 @@ type
 
   TFilterValue = (fvNone, fvReset, fvAll, fvMarked, fvUnmarked, fvDeleted, fvQueued);
   TCriteriaType = (crNone,
-    crLike, crStartLike, crEqual, crDistinct,
+    crLike, crStartLike, crEqual, crNotEqual, crDistinct,
     crBetween, crMoreThan, crLessThan,
     crNull, crNotNull);
   TSortDirection = (sdNone, sdAscending, sdDescending);
@@ -164,7 +164,7 @@ const
     'zoo_taxa_countries',
     'methods');
   CRITERIA_OPERATORS: array[TCriteriaType] of String = ('',
-    'LIKE', 'LIKE', '=', 'DISTINCT',
+    'LIKE', 'LIKE', '=', '!=', 'DISTINCT',
     'BETWEEN', '>=', '<=',
     'ISNULL', 'NOTNULL');
   SORT_DIRECTIONS: array [TSortDirection] of String = ('', 'ASC', 'DESC');
@@ -464,7 +464,10 @@ var
     Result := MaskV1;
 
     if aCriteriaType in [crNull, crNotNull] then
+    begin
       Result := MaskNull;
+      Exit;
+    end;
 
     case aDataType of
       sdtText, sdtList, sdtLookup:
@@ -564,7 +567,7 @@ begin
 
             // Fieldname, criteria, and values
             case Criteria of
-              crLike, crStartLike, crEqual, crMoreThan, crLessThan:
+              crLike, crStartLike, crEqual, crNotEqual, crMoreThan, crLessThan:
               begin
                 if (FTableAlias = EmptyStr) or (FQuickFilters[i].Fields[f].Lookup) then
                   S := S + Format(Msk, [FieldName, CRITERIA_OPERATORS[Criteria], Value1])
@@ -624,7 +627,7 @@ begin
 
             // Fieldname, criteria, and values
             case Criteria of
-              crLike, crStartLike, crEqual, crMoreThan, crLessThan:
+              crLike, crStartLike, crEqual, crNotEqual, crMoreThan, crLessThan:
               begin
                 if (FTableAlias = EmptyStr) or (FFields[i].Fields[f].Lookup) then
                   S := S + Format(Msk, [FieldName, CRITERIA_OPERATORS[Criteria], Value1])

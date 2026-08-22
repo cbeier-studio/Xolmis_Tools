@@ -11,6 +11,7 @@
       <AutoCreateForms Value="False"/>
       <Title Value="Xolmis Taxonomy Editor"/>
       <Scaled Value="True"/>
+      <ResourceType Value="res"/>
       <UseXPManifest Value="True"/>
       <XPManifest>
         <DpiAware Value="True"/>

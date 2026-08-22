@@ -126,7 +126,7 @@ const
 
   procedure RewriteTaxonHierarchy;
 
-  procedure SplitTaxon(aSubspeciesId: Integer);
+  procedure SplitTaxon(aSubspeciesId: Integer; ToGenusId: Integer = 0);
   procedure LumpTaxon(aSpeciesId, ToSpeciesId: Integer);
 
   procedure MoveToSpecies(aSubspecies, ToSpecies: Integer; Suffix: TChangeSuffix = csKeep);
@@ -798,9 +798,9 @@ begin
   end;
 end;
 
-procedure SplitTaxon(aSubspeciesId: Integer);
+procedure SplitTaxon(aSubspeciesId: Integer; ToGenusId: Integer);
 var
-  OldName, NewName, NewEpithet: String;
+  OldName, NewName, NewEpithet, GenusName: String;
   ParentGenusId: Integer;
   Repo: TTaxonRepository;
   Ssp, toSp: TTaxon;
@@ -817,19 +817,35 @@ begin
   SynRepo := TSynonymRepository.Create(dmTaxa.sqlCon);
   Synonym := TSynonym.Create();
 
+  GenusName := '';
+  if ToGenusId > 0 then
+    GenusName := GetName('zoo_taxa', 'full_name', 'taxon_id', ToGenusId);
   OldName := GetName('zoo_taxa', 'full_name', 'taxon_id', aSubspeciesId);
   if Ssp.RankId = trPolitypicGroup then
   begin
     if Pos('/', OldName) > 0 then
     begin
       NewEpithet := InputBox('Split politypic group', 'New species epithet for ' + OldName, ExtractWord(3, OldName, [' ','/']));
-      NewName := ExtractWord(1, OldName, [' ']) + ' ' + NewEpithet;
+      if ToGenusId > 0 then
+        NewName := GenusName + ' ' + NewEpithet
+      else
+        NewName := ExtractWord(1, OldName, [' ']) + ' ' + NewEpithet;
     end
     else
-      NewName := ExtractWord(1, OldName, [' ']) + ' ' + Trim(ExtractWord(3, OldName, [' '] + Brackets))
+    begin
+      if ToGenusId > 0 then
+        NewName := GenusName + ' ' + Trim(ExtractWord(3, OldName, [' '] + Brackets))
+      else
+        NewName := ExtractWord(1, OldName, [' ']) + ' ' + Trim(ExtractWord(3, OldName, [' '] + Brackets));
+    end;
   end
   else
-    NewName := ExtractWord(1, OldName, [' ']) + ' ' + ExtractWord(3, OldName, [' ']);
+  begin
+    if ToGenusId > 0 then
+      NewName := GenusName + ' ' + ExtractWord(3, OldName, [' '])
+    else
+      NewName := ExtractWord(1, OldName, [' ']) + ' ' + ExtractWord(3, OldName, [' ']);
+  end;
   Repo.FindBy('full_name', NewName, toSp);
   SameSp := NewName = GetName('zoo_taxa', 'full_name', 'taxon_id', Ssp.ParentTaxonId);
 
@@ -847,7 +863,10 @@ begin
     else
     // If taxon does not exist, create it
     begin
-      ParentGenusId := GetKey('zoo_taxa', 'taxon_id', 'full_name', ExtractWord(1, OldName, [' ']));
+      if ToGenusId > 0 then
+        ParentGenusId := ToGenusId
+      else
+        ParentGenusId := GetKey('zoo_taxa', 'taxon_id', 'full_name', ExtractWord(1, OldName, [' ']));
 
       toSp.FullName := NewName;
       toSp.FormattedName := FormattedBirdName(NewName, GetRankKey(trSpecies));

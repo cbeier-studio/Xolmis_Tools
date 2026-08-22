@@ -143,7 +143,7 @@ begin
     taUpdate: ;
   end;
 
-  pDestinationTaxon.Visible := FTaxonomyAction <> taSplit;
+  //pDestinationTaxon.Visible := FTaxonomyAction <> taSplit;
   //lblDestinationTaxon.Enabled := eDestinationTaxon.Enabled;
 
   if HaveMarkedTaxa then

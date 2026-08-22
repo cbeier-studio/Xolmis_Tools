@@ -313,26 +313,26 @@ begin
         AddNullableString(TaxonObj, 'taxon_concept_id', TaxaQry.FieldByName('taxon_concept_id'));
         AddNullableString(TaxonObj, 'quick_code', TaxaQry.FieldByName('quick_code'));
         AddNullableInteger(TaxonObj, 'rank_id', TaxaQry.FieldByName('rank_id'));
-        AddNullableString(TaxonObj, 'rank_name', TaxaQry.FieldByName('rank_name'));
-        AddNullableString(TaxonObj, 'rank_abbrev', TaxaQry.FieldByName('rank_acronym'));
+        //AddNullableString(TaxonObj, 'rank_name', TaxaQry.FieldByName('rank_name'));
+        //AddNullableString(TaxonObj, 'rank_abbrev', TaxaQry.FieldByName('rank_acronym'));
         AddNullableInteger(TaxonObj, 'parent_taxon_id', TaxaQry.FieldByName('parent_taxon_id'));
-        AddNullableString(TaxonObj, 'parent_taxon_name', TaxaQry.FieldByName('parent_taxon_name'));
+        //AddNullableString(TaxonObj, 'parent_taxon_name', TaxaQry.FieldByName('parent_taxon_name'));
         AddNullableString(TaxonObj, 'iucn_status', TaxaQry.FieldByName('iucn_status'));
         AddNullableBoolean(TaxonObj, 'extinct', TaxaQry.FieldByName('extinct'));
         AddNullableString(TaxonObj, 'extinction_year', TaxaQry.FieldByName('extinction_year'));
         AddNullableFloat(TaxonObj, 'sort_num', TaxaQry.FieldByName('sort_num'));
         AddNullableInteger(TaxonObj, 'order_id', TaxaQry.FieldByName('order_id'));
-        AddNullableString(TaxonObj, 'order_name', TaxaQry.FieldByName('order_name'));
+        //AddNullableString(TaxonObj, 'order_name', TaxaQry.FieldByName('order_name'));
         AddNullableInteger(TaxonObj, 'family_id', TaxaQry.FieldByName('family_id'));
-        AddNullableString(TaxonObj, 'family_name', TaxaQry.FieldByName('family_name'));
+        //AddNullableString(TaxonObj, 'family_name', TaxaQry.FieldByName('family_name'));
         AddNullableInteger(TaxonObj, 'subfamily_id', TaxaQry.FieldByName('subfamily_id'));
-        AddNullableString(TaxonObj, 'subfamily_name', TaxaQry.FieldByName('subfamily_name'));
+        //AddNullableString(TaxonObj, 'subfamily_name', TaxaQry.FieldByName('subfamily_name'));
         AddNullableInteger(TaxonObj, 'genus_id', TaxaQry.FieldByName('genus_id'));
-        AddNullableString(TaxonObj, 'genus_name', TaxaQry.FieldByName('genus_name'));
+        //AddNullableString(TaxonObj, 'genus_name', TaxaQry.FieldByName('genus_name'));
         AddNullableInteger(TaxonObj, 'species_id', TaxaQry.FieldByName('species_id'));
-        AddNullableString(TaxonObj, 'species_name', TaxaQry.FieldByName('species_name'));
+        //AddNullableString(TaxonObj, 'species_name', TaxaQry.FieldByName('species_name'));
         AddNullableInteger(TaxonObj, 'subspecies_group_id', TaxaQry.FieldByName('subspecies_group_id'));
-        AddNullableString(TaxonObj, 'subspecies_group_name', TaxaQry.FieldByName('subspecies_group_name'));
+        //AddNullableString(TaxonObj, 'subspecies_group_name', TaxaQry.FieldByName('subspecies_group_name'));
         AddNullableInteger(TaxonObj, 'incertae_sedis', TaxaQry.FieldByName('incertae_sedis'));
         AddNullableString(TaxonObj, 'ebird_code', TaxaQry.FieldByName('ebird_code'));
         AddNullableString(TaxonObj, 'distribution', TaxaQry.FieldByName('distribution'));
@@ -350,7 +350,7 @@ begin
         while not SynQry.EOF do
         begin
           ChildObj := TJSONObject.Create;
-          //AddNullableInteger(ChildObj, 'synonym_id', SynQry.FieldByName('synonym_id'));
+          AddNullableInteger(ChildObj, 'synonym_id', SynQry.FieldByName('synonym_id'));
           //AddNullableInteger(ChildObj, 'taxon_id', SynQry.FieldByName('taxon_id'));
           AddNullableString(ChildObj, 'scientific_name', SynQry.FieldByName('full_name'));
           //AddNullableBoolean(ChildObj, 'valid_status', SynQry.FieldByName('valid_status'));
@@ -371,13 +371,13 @@ begin
         while not VernQry.EOF do
         begin
           ChildObj := TJSONObject.Create;
-          //AddNullableInteger(ChildObj, 'vernacular_id', VernQry.FieldByName('vernacular_id'));
+          AddNullableInteger(ChildObj, 'vernacular_id', VernQry.FieldByName('vernacular_id'));
           //AddNullableInteger(ChildObj, 'taxon_id', VernQry.FieldByName('taxon_id'));
-          //AddNullableInteger(ChildObj, 'language_id', VernQry.FieldByName('language_id'));
-          AddNullableString(ChildObj, 'language_name', VernQry.FieldByName('language_name'));
-          AddNullableString(ChildObj, 'macrolanguage_code', VernQry.FieldByName('macrolanguage_code'));
-          AddNullableString(ChildObj, 'country_code', VernQry.FieldByName('country_code'));
-          AddNullableString(ChildObj, 'variation_code', VernQry.FieldByName('variation_code'));
+          AddNullableInteger(ChildObj, 'language_id', VernQry.FieldByName('language_id'));
+          //AddNullableString(ChildObj, 'language_name', VernQry.FieldByName('language_name'));
+          //AddNullableString(ChildObj, 'macrolanguage_code', VernQry.FieldByName('macrolanguage_code'));
+          //AddNullableString(ChildObj, 'country_code', VernQry.FieldByName('country_code'));
+          //AddNullableString(ChildObj, 'variation_code', VernQry.FieldByName('variation_code'));
           AddNullableString(ChildObj, 'vernacular_name', VernQry.FieldByName('vernacular_name'));
           AddNullableBoolean(ChildObj, 'preferred', VernQry.FieldByName('preferred'));
           //AddNullableBoolean(ChildObj, 'marked_status', VernQry.FieldByName('marked_status'));
@@ -397,9 +397,9 @@ begin
         while not CountryQry.EOF do
         begin
           ChildObj := TJSONObject.Create;
-          //AddNullableInteger(ChildObj, 'taxon_country_id', CountryQry.FieldByName('taxon_country_id'));
+          AddNullableInteger(ChildObj, 'taxon_country_id', CountryQry.FieldByName('taxon_country_id'));
           //AddNullableInteger(ChildObj, 'taxon_id', CountryQry.FieldByName('taxon_id'));
-          //AddNullableInteger(ChildObj, 'country_id', CountryQry.FieldByName('country_id'));
+          AddNullableInteger(ChildObj, 'country_id', CountryQry.FieldByName('country_id'));
           AddNullableString(ChildObj, 'country_code', CountryQry.FieldByName('country_code'));
           //AddNullableString(ChildObj, 'country_name', CountryQry.FieldByName('country_name'));
           //AddNullableBoolean(ChildObj, 'marked_status', CountryQry.FieldByName('marked_status'));

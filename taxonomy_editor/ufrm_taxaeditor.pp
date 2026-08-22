@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, LCLType, LCLIntf, Forms, Controls, Graphics, Dialogs, ExtCtrls, Buttons, Menus, DB, DBCtrls,
-  ActnList, StdCtrls, BCPanel, ColorSpeedButton, StrUtils, RegExpr, Character, fpjson, jsonparser,
+  ActnList, StdCtrls, BCPanel, ColorSpeedButton, StrUtils, RegExpr, Character, fpjson, jsonparser, Clipbrd,
   BGRABitmap, SQLDB, CheckLst, Grids, DBGrids, ComCtrls, DBEditButton, utils_global, data_types,
   Types, ImgList;
 
@@ -52,8 +52,10 @@ type
     gridPacks: TDBGrid;
     gridRanksI18n: TDBGrid;
     gridTaxa: TDBGrid;
+    icoAuthorshipFilter: TImage;
     iconFind: TImage;
     lblCountTaxa: TLabel;
+    lblAuthorshipFilter: TLabel;
     lblmTranslations: TLabel;
     lbltAuthorship: TLabel;
     lbltCountries: TLabel;
@@ -69,6 +71,8 @@ type
     lbltSortNr: TLabel;
     lbltVernacular: TLabel;
     lblrTranslations: TLabel;
+    pmgCopyList: TMenuItem;
+    pAuthorshipFilter: TBCPanel;
     pmfsFilterWithSynonyms: TMenuItem;
     pmfsFilterWithoutSynonyms: TMenuItem;
     pmfvFilterWithoutPreferred: TMenuItem;
@@ -122,6 +126,9 @@ type
     ptSliverFullname: TBCPanel;
     ptToolbar: TPanel;
     ptVernacular: TPanel;
+    rbAuthorshipAll: TRadioButton;
+    rbAuthorshipWithout: TRadioButton;
+    rbAuthorshipWith: TRadioButton;
     SaveDlg: TSaveDialog;
     SaveJsonlDlg: TSaveDialog;
     sbAddMethodTranslation: TSpeedButton;
@@ -311,6 +318,7 @@ type
     procedure pmfvFilterNamesWithSlashClick(Sender: TObject);
     procedure pmfvFilterWithoutPreferredClick(Sender: TObject);
     procedure pmfvFilterWithoutVernacularClick(Sender: TObject);
+    procedure pmgCopyListClick(Sender: TObject);
     procedure pmgMarkAllClick(Sender: TObject);
     procedure pmgNewPolitypicGroupClick(Sender: TObject);
     procedure pmgNewSubspeciesClick(Sender: TObject);
@@ -373,6 +381,9 @@ type
     procedure TimerUpdateTimer(Sender: TObject);
     procedure tsTaxonExtinctOff(Sender: TObject);
     procedure tsTaxonExtinctOn(Sender: TObject);
+    procedure tvHierarchyCustomDrawItem(Sender: TCustomTreeView; Node: TTreeNode; State: TCustomDrawState;
+      var DefaultDraw: Boolean);
+    procedure tvHierarchyDblClick(Sender: TObject);
   private
     FSearchTaxa, FSearchPacks, FSearchRanks, FSearchCountries, FSearchLanguages, FSearchMethods: TCustomSearch;
     FTaxaSearchString, FPackageSearchString,
@@ -998,6 +1009,7 @@ begin
   rbMarkedAll.Checked := True;
   rbExtinctAll.Checked := True;
   rbAcceptedAll.Checked := True;
+  rbAuthorshipAll.Checked := True;
 
   //tsTaxonomyClements.Checked := False;
   //tsTaxonomyIoc.Checked := False;
@@ -1733,6 +1745,34 @@ begin
   dmTaxa.qTaxa.Close;
   dmTaxa.qTaxa.SQL.Text := FilterText;
   dmTaxa.qTaxa.Open;
+end;
+
+procedure TfrmTaxaEditor.pmgCopyListClick(Sender: TObject);
+var
+  Lst: TStringList;
+  BM: TBookMark;
+begin
+  with dmTaxa.qTaxa do
+  begin
+    BM := GetBookmark;
+    DisableControls;
+    Lst := TStringList.Create;
+    try
+      First;
+      while not EOF do
+      begin
+        Lst.Append(FieldByName('full_name').AsString);
+
+        Next;
+      end;
+      Clipboard.AsText := Lst.Text;
+    finally
+      EnableControls;
+      if BookmarkValid(BM) then
+        GotoBookmark(BM);
+      FreeAndNil(Lst);
+    end;
+  end;
 end;
 
 procedure TfrmTaxaEditor.pmgMarkAllClick(Sender: TObject);
@@ -3450,6 +3490,25 @@ begin
   SearchTaxa(eFind.Text);
 end;
 
+procedure TfrmTaxaEditor.tvHierarchyCustomDrawItem(Sender: TCustomTreeView; Node: TTreeNode; State: TCustomDrawState;
+  var DefaultDraw: Boolean);
+begin
+  if Node.Text = dmTaxa.qTaxa.FieldByName('full_name').AsString then
+    Sender.Canvas.Font.Style := [fsBold]
+  else
+    Sender.Canvas.Font.Style := [];
+
+  DefaultDraw := True;
+end;
+
+procedure TfrmTaxaEditor.tvHierarchyDblClick(Sender: TObject);
+begin
+  if tvHierarchy.Selected = nil then
+    Exit;
+
+  eFind.Text := tvHierarchy.Selected.Text;
+end;
+
 procedure TfrmTaxaEditor.GetTaxaFilters;
 var
   sf, cc, i: Integer;
@@ -3486,25 +3545,6 @@ begin
           crEqual, False, IntToStr(GetKey('taxon_ranks', 'rank_id', 'rank_name', clbTaxonRanksFilter.Items[i]))));
   end;
 
-  //if tsTaxonomyClements.Checked then
-  //begin
-  //  sf := FSearchTaxa.QuickFilters.Add(TSearchGroup.Create);
-  //  FSearchTaxa.QuickFilters.Items[sf].Fields.Add(TSearchField.Create('clements_taxonomy', 'Clements/eBird', sdtBoolean,
-  //    crEqual, False, '1'));
-  //end;
-  //if tsTaxonomyIoc.Checked then
-  //begin
-  //  sf := FSearchTaxa.QuickFilters.Add(TSearchGroup.Create);
-  //  FSearchTaxa.QuickFilters.Items[sf].Fields.Add(TSearchField.Create('ioc_taxonomy', 'IOC', sdtBoolean,
-  //    crEqual, False, '1'));
-  //end;
-  //if tsTaxonomyCbro.Checked then
-  //begin
-  //  sf := FSearchTaxa.QuickFilters.Add(TSearchGroup.Create);
-  //  FSearchTaxa.QuickFilters.Items[sf].Fields.Add(TSearchField.Create('cbro_taxonomy', 'CBRO', sdtBoolean,
-  //    crEqual, False, '1'));
-  //end;
-
   if rbExtinctYes.Checked then
   begin
     sf := FSearchTaxa.QuickFilters.Add(TSearchGroup.Create);
@@ -3530,12 +3570,19 @@ begin
     FSearchTaxa.QuickFilters.Items[sf].Fields.Add(TSearchField.Create('accepted_status', 'Accepted', sdtBoolean,
       crEqual, False, '0'));
   end;
-  //if tsHasSynonyms.StateOn = sw_on then
-  //begin
-  //  sf := FSearchTaxa.QuickFilters.Add(TSearchGroup.Create);
-  //  FSearchTaxa.QuickFilters.Items[sf].Fields.Add(TSearchField.Create('valid_id', 'Valid name', sdtInteger,
-  //    crMoreThan, False, '1'));
-  //end;
+
+  if rbAuthorshipWith.Checked then
+  begin
+    sf := FSearchTaxa.QuickFilters.Add(TSearchGroup.Create);
+    FSearchTaxa.QuickFilters.Items[sf].Fields.Add(TSearchField.Create('authorship', 'Authorship', sdtText,
+      crNotEqual, False, ''));
+  end;
+  if rbAuthorshipWithout.Checked then
+  begin
+    sf := FSearchTaxa.QuickFilters.Add(TSearchGroup.Create);
+    FSearchTaxa.QuickFilters.Items[sf].Fields.Add(TSearchField.Create('authorship', 'Authorship', sdtText,
+      crNull, False, ''));
+  end;
 
   CanToggle := True;
 end;
@@ -3746,7 +3793,7 @@ begin
         sbAddVernacular.Enabled := (not aDataSet.IsEmpty);
         sbEditVernacular.Enabled := (not dmTaxa.qVernacular.IsEmpty);
         sbDelVernacular.Enabled := (not dmTaxa.qVernacular.IsEmpty);
-        sbFilterVernacular.Enabled := (not aDataSet.IsEmpty);
+        sbFilterVernacular.Enabled := True;
 
         sbAddSynonym.Enabled := (not aDataSet.IsEmpty);
         sbDelSynonym.Enabled := (not dmTaxa.qSynonyms.IsEmpty);
@@ -3832,6 +3879,7 @@ begin
 
   pmsAddName.Enabled := sbAddSynonym.Enabled;
   pmsDelName.Enabled := sbDelSynonym.Enabled;
+  sbFilterSynonym.Enabled := sbFilterVernacular.Enabled;
 
   pmvAddVernacular.Enabled := sbAddVernacular.Enabled;
   pmvEditVernacular.Enabled := sbEditVernacular.Enabled;
