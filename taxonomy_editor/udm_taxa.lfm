@@ -1064,36 +1064,6 @@ object dmTaxa: TdmTaxa
         Precision = -1
       end    
       item
-        Name = 'action_type'
-        DataType = ftString
-        Precision = -1
-        Size = 10
-      end    
-      item
-        Name = 'taxon_name'
-        DataType = ftString
-        Precision = -1
-        Size = 120
-      end    
-      item
-        Name = 'taxon_new_name'
-        DataType = ftString
-        Precision = -1
-        Size = 120
-      end    
-      item
-        Name = 'trait_name'
-        DataType = ftString
-        Precision = -1
-        Size = 50
-      end    
-      item
-        Name = 'new_value'
-        DataType = ftString
-        Precision = -1
-        Size = 250
-      end    
-      item
         Name = 'insert_date'
         DataType = ftDateTime
         Precision = -1
@@ -1111,6 +1081,29 @@ object dmTaxa: TdmTaxa
       item
         Name = 'active_status'
         DataType = ftBoolean
+        Precision = -1
+      end    
+      item
+        Name = 'action_type'
+        DataType = ftString
+        Precision = -1
+        Size = 30
+      end    
+      item
+        Name = 'taxon_name'
+        DataType = ftString
+        Precision = -1
+        Size = 250
+      end    
+      item
+        Name = 'taxon_new_name'
+        DataType = ftString
+        Precision = -1
+        Size = 250
+      end    
+      item
+        Name = 'payload_json'
+        DataType = ftMemo
         Precision = -1
       end>
     BeforePost = qTaxaChangesBeforePost
@@ -1178,33 +1171,22 @@ object dmTaxa: TdmTaxa
       Required = False
       Size = 120
     end
-    object qTaxaChangestrait_name: TStringField
-      DisplayLabel = 'Trait'
+    object qTaxaChangespayload_json: TMemoField
       FieldKind = fkData
-      FieldName = 'trait_name'
+      FieldName = 'payload_json'
       Index = 4
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
       Required = False
-      Size = 50
-    end
-    object qTaxaChangesnew_value: TStringField
-      DisplayLabel = 'New value'
-      FieldKind = fkData
-      FieldName = 'new_value'
-      Index = 5
-      LookupCache = False
-      ProviderFlags = [pfInUpdate, pfInWhere]
-      ReadOnly = False
-      Required = False
-      Size = 250
+      BlobType = ftMemo
+      Transliterate = False
     end
     object qTaxaChangeschange_id: TLongintField
       DisplayLabel = 'ID'
       FieldKind = fkData
       FieldName = 'change_id'
-      Index = 6
+      Index = 5
       LookupCache = False
       ProviderFlags = [pfInWhere, pfInKey]
       ReadOnly = False
@@ -1213,7 +1195,7 @@ object dmTaxa: TdmTaxa
     object qTaxaChangespackage_id: TLongintField
       FieldKind = fkData
       FieldName = 'package_id'
-      Index = 7
+      Index = 6
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -1223,7 +1205,7 @@ object dmTaxa: TdmTaxa
     object qTaxaChangesinsert_date: TDateTimeField
       FieldKind = fkData
       FieldName = 'insert_date'
-      Index = 8
+      Index = 7
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -1233,7 +1215,7 @@ object dmTaxa: TdmTaxa
     object qTaxaChangesupdate_date: TDateTimeField
       FieldKind = fkData
       FieldName = 'update_date'
-      Index = 9
+      Index = 8
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -1243,7 +1225,7 @@ object dmTaxa: TdmTaxa
     object qTaxaChangesactive_status: TBooleanField
       FieldKind = fkData
       FieldName = 'active_status'
-      Index = 10
+      Index = 9
       LookupCache = False
       ProviderFlags = [pfInUpdate, pfInWhere]
       ReadOnly = False
@@ -2441,6 +2423,7 @@ object dmTaxa: TdmTaxa
       'ORDER BY method_name ASC'
       ''
     )
+    Options = [sqoAutoApplyUpdates]
     Params = <>
     Macros = <>
     Left = 520
@@ -2666,6 +2649,17 @@ object dmTaxa: TdmTaxa
       'LEFT JOIN languages AS l ON mi.language_id = l.language_id'
       'WHERE (mi.method_id = :method_id)'
       'ORDER BY language_name ASC, mi.method_name ASC'
+    )
+    UpdateSQL.Strings = (
+      'UPDATE method_i18n SET'
+      '  method_name = :method_name,'
+      '  category = :category,'
+      '  description = :description,'
+      '  recommended_uses = :recommended_uses,'
+      '  notes = :notes,'
+      '  update_date = datetime(''now'', ''subsec'')'
+      'WHERE (method_id = :method_id) AND (language_id = :language_id)'
+      ''
     )
     Options = [sqoAutoApplyUpdates]
     Params = <    

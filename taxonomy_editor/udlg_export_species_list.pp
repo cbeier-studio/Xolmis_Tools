@@ -14,10 +14,12 @@ type
 
   TdlgExportSpeciesList = class(TForm)
     ckScientificName: TCheckBox;
+    ckConservationStatus: TCheckBox;
     ckVernacularName: TCheckBox;
     ckSynonyms: TCheckBox;
     cbVernacularLanguage: TComboBox;
     pSciName: TPanel;
+    pConservationStatus: TPanel;
     pVernacularName: TPanel;
     pSynonyms: TPanel;
     pBottom: TPanel;
@@ -84,7 +86,7 @@ begin
 
   SaveDlg.FileName := Format('species_data_%s.json', [FCountryCode]);
   if SaveDlg.Execute then
-    ExportSpeciesList(SaveDlg.FileName, FCountryId, FLanguageId, ckVernacularName.Checked);
+    ExportSpeciesList(SaveDlg.FileName, FCountryId, FLanguageId, ckVernacularName.Checked, ckConservationStatus.Checked);
 
   ModalResult := mrOK;
 end;

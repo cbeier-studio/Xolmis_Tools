@@ -26,7 +26,7 @@
       <UseVersionInfo Value="True"/>
       <AutoIncrementBuild Value="True"/>
       <MinorVersionNr Value="2"/>
-      <BuildNr Value="142"/>
+      <BuildNr Value="143"/>
       <Attributes pvaPreRelease="True"/>
       <StringTable CompanyName="Christian Beier Studio" LegalCopyright="© Christian Beier 2023-2026" ProductName="Xolmis Taxonomy Editor" ProductVersion="0.2"/>
     </VersionInfo>
@@ -124,6 +124,12 @@
       <FormatVersion Value="2"/>
     </RunParams>
     <RequiredPackages>
+      <Item>
+        <PackageName Value="ExtraHighlighters_Dsgn"/>
+      </Item>
+      <Item>
+        <PackageName Value="ExtraHighlighters"/>
+      </Item>
       <Item>
         <PackageName Value="Pixie.Package.Lazarus"/>
       </Item>
@@ -366,6 +372,27 @@
       <Unit>
         <Filename Value="io_iucn.pp"/>
         <IsPartOfProject Value="True"/>
+      </Unit>
+      <Unit>
+        <Filename Value="uedt_package.pp"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="edtPackage"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="uedt_taxonchange.pp"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="edtTaxonChange"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
+      </Unit>
+      <Unit>
+        <Filename Value="udlg_lineage_links.pp"/>
+        <IsPartOfProject Value="True"/>
+        <ComponentName Value="dlgLineageLinks"/>
+        <HasResources Value="True"/>
+        <ResourceBaseClass Value="Form"/>
       </Unit>
     </Units>
   </ProjectOptions>

@@ -3,13 +3,14 @@ object edtMethodI18n: TedtMethodI18n
   Height = 624
   Top = 250
   Width = 528
+  AutoSize = True
   BorderStyle = bsDialog
   Caption = 'Edit method translation'
   ClientHeight = 624
   ClientWidth = 528
   Constraints.MinWidth = 428
   Position = poScreenCenter
-  LCLVersion = '4.6.0.0'
+  LCLVersion = '4.8.0.0'
   OnCreate = FormCreate
   OnDestroy = FormDestroy
   OnShow = FormShow

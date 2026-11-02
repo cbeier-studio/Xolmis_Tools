@@ -7,7 +7,8 @@ interface
 uses
   Classes, SysUtils, DB, SQLDB, fpjson, jsonparser;
 
-  function ExportSpeciesList(aFileName: String; CountryId, LanguageId: Integer; VernacularNames: Boolean = False): Boolean;
+  function ExportSpeciesList(aFileName: String; CountryId, LanguageId: Integer; VernacularNames: Boolean = False;
+    ConservationStatus: Boolean = False): Boolean;
   function ExportCompleteTaxonomy(aFileName: String): Boolean;
   function ExportCountriesList(aFileName: String): Boolean;
   function ExportLanguagesList(aFileName: String): Boolean;
@@ -19,7 +20,7 @@ uses
 implementation
 
 uses
-  utils_global, udm_taxa, udlg_loading;
+  utils_global, data_getvalue, udm_taxa, udlg_loading;
 
 procedure AddNullableInteger(const Obj: TJSONObject; const Name: String; const Field: TField);
 begin
@@ -71,15 +72,15 @@ begin
   if Ext = EmptyStr then
     Ext := '.jsonl';
 
-  NormalizedLangCode := LowerCase(Trim(LangCode));
+  NormalizedLangCode := Trim(LangCode);
   if NormalizedLangCode = EmptyStr then
-    NormalizedLangCode := 'en';
+    NormalizedLangCode := 'en-US';
 
-  Result := ChangeFileExt(BaseFileName, EmptyStr) + '.' + NormalizedLangCode + Ext;
+  Result := ChangeFileExt(BaseFileName, EmptyStr) + '_' + NormalizedLangCode + Ext;
 end;
 
-function ExportSpeciesList(aFileName: String; CountryId, LanguageId: Integer; VernacularNames: Boolean
-  ): Boolean;
+function ExportSpeciesList(aFileName: String; CountryId, LanguageId: Integer; VernacularNames: Boolean;
+  ConservationStatus: Boolean): Boolean;
 var
   jArr: TJSONArray;
   jObj: TJSONObject;
@@ -97,6 +98,7 @@ begin
     SQL.Add('SELECT');
     SQL.Add('  s.full_name AS taxon_name,');
     SQL.Add('  v.vernacular_name,');
+    SQL.Add('  z.iucn_status,');
     SQL.Add('  z.sort_num');
     SQL.Add('FROM zoo_taxa_countries AS c');
     SQL.Add('LEFT JOIN zoo_taxa_synonyms AS s ON c.taxon_id = s.taxon_id AND s.valid_status = 1');
@@ -117,6 +119,8 @@ begin
       jObj := TJSONObject.Create;
       try
         jObj.Add('scientificName', FieldByName('taxon_name').AsString);
+        if ConservationStatus then
+          jObj.Add('conservationStatus', FieldByName('iucn_status').AsString);
         if VernacularNames then
           jObj.Add('vernacularName', FieldByName('vernacular_name').AsString);
 
@@ -132,7 +136,8 @@ begin
       Next;
     end;
 
-    S := jArr.FormatJSON();
+    //S := jArr.FormatJSON();
+    S := jArr.AsJSON;
 
     FS := TFileStream.Create(aFileName, fmCreate);
     try
@@ -758,8 +763,8 @@ begin
         AddNullableInteger(RankObj, 'rank_seq', Qry.FieldByName('rank_seq'));
         AddNullableString(RankObj, 'rank_name', Qry.FieldByName('rank_name'));
         AddNullableString(RankObj, 'abbreviation', Qry.FieldByName('rank_acronym'));
-        AddNullableBoolean(RankObj, 'zoological_code', Qry.FieldByName('zoological_code'));
-        AddNullableBoolean(RankObj, 'botanical_code', Qry.FieldByName('botanical_code'));
+        AddNullableBoolean(RankObj, 'iczn', Qry.FieldByName('zoological_code'));
+        AddNullableBoolean(RankObj, 'icbn', Qry.FieldByName('botanical_code'));
         AddNullableBoolean(RankObj, 'main_rank', Qry.FieldByName('main_rank'));
         AddNullableBoolean(RankObj, 'subrank', Qry.FieldByName('subrank'));
         AddNullableBoolean(RankObj, 'infrarank', Qry.FieldByName('infrarank'));
@@ -859,6 +864,11 @@ begin
     Qry.SQL.Add('  COALESCE(mi.recommended_uses, m.recommended_uses) AS recommended_uses,');
     Qry.SQL.Add('  COALESCE(mi.notes, m.notes) AS notes,');
     Qry.SQL.Add('  m.can_delete,');
+    Qry.SQL.Add('  m.allows_species_repetition,');
+    Qry.SQL.Add('  m.has_time_limit,');
+    Qry.SQL.Add('  m.has_species_limit,');
+    Qry.SQL.Add('  m.requires_spatial_data,');
+    Qry.SQL.Add('  m.allows_transport_mode,');
     Qry.SQL.Add('  m.insert_date,');
     Qry.SQL.Add('  m.update_date,');
     Qry.SQL.Add('  m.marked_status,');
@@ -890,6 +900,11 @@ begin
         AddNullableString(MethodObj, 'recommended_uses', Qry.FieldByName('recommended_uses'));
         AddNullableString(MethodObj, 'notes', Qry.FieldByName('notes'));
         AddNullableBoolean(MethodObj, 'can_delete', Qry.FieldByName('can_delete'));
+        AddNullableBoolean(MethodObj, 'allows_species_repetition', Qry.FieldByName('allows_species_repetition'));
+        AddNullableBoolean(MethodObj, 'has_time_limit', Qry.FieldByName('has_time_limit'));
+        AddNullableBoolean(MethodObj, 'has_species_limit', Qry.FieldByName('has_species_limit'));
+        AddNullableBoolean(MethodObj, 'requires_spatial_data', Qry.FieldByName('requires_spatial_data'));
+        AddNullableBoolean(MethodObj, 'allows_transport_mode', Qry.FieldByName('allows_transport_mode'));
         AddNullableString(MethodObj, 'insert_date', Qry.FieldByName('insert_date'));
         AddNullableString(MethodObj, 'update_date', Qry.FieldByName('update_date'));
         // AddNullableBoolean(MethodObj, 'marked_status', Qry.FieldByName('marked_status'));
@@ -942,41 +957,29 @@ var
   LangQry: TSQLQuery;
   OutFileName: String;
   ExportOk: Boolean;
-  ExportedEnglish: Boolean;
 begin
   Result := True;
   LangQry := TSQLQuery.Create(nil);
-  ExportedEnglish := False;
   try
     LangQry.DataBase := dmTaxa.sqlCon;
-    LangQry.SQL.Text :=
-      'SELECT language_id, macrolanguage_code ' +
-      'FROM languages ' +
-      'WHERE active_status = 1 ' +
-      'ORDER BY macrolanguage_code ASC, language_id ASC';
+    LangQry.SQL.Text := 'SELECT DISTINCT language_id FROM method_i18n';
     LangQry.Open;
 
+    OutFileName := BuildLocalizedFileName(aBaseFileName, 'en-US');
+    if not ExportMethodsList(OutFileName, 0) then
+      Result := False;
+
     if LangQry.RecordCount = 0 then
-      Exit(ExportMethodsList(aBaseFileName, 0));
+      Exit;
 
     while not LangQry.EOF do
     begin
-      OutFileName := BuildLocalizedFileName(aBaseFileName, LangQry.FieldByName('macrolanguage_code').AsString);
+      OutFileName := BuildLocalizedFileName(aBaseFileName, GetLanguageCode(LangQry.FieldByName('language_id').AsInteger));
       ExportOk := ExportMethodsList(OutFileName, LangQry.FieldByName('language_id').AsInteger);
       if not ExportOk then
         Result := False;
 
-      if SameText(Trim(LangQry.FieldByName('macrolanguage_code').AsString), 'en') then
-        ExportedEnglish := True;
-
       LangQry.Next;
-    end;
-
-    if not ExportedEnglish then
-    begin
-      OutFileName := BuildLocalizedFileName(aBaseFileName, 'en');
-      if not ExportMethodsList(OutFileName, 0) then
-        Result := False;
     end;
   finally
     FreeAndNil(LangQry);

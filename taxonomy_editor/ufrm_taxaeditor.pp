@@ -6,9 +6,9 @@ interface
 
 uses
   Classes, SysUtils, LCLType, LCLIntf, Forms, Controls, Graphics, Dialogs, ExtCtrls, Buttons, Menus, DB, DBCtrls,
-  ActnList, StdCtrls, BCPanel, ColorSpeedButton, StrUtils, RegExpr, Character, fpjson, jsonparser, Clipbrd,
+  ActnList, StdCtrls, BCPanel, ColorSpeedButton, StrUtils, RegExpr, Character, fpjson, jsonparser, Clipbrd, DateUtils,
   BGRABitmap, SQLDB, CheckLst, Grids, DBGrids, ComCtrls, DBEditButton, utils_global, data_types,
-  Types, ImgList;
+  Types, ImgList, SynHighlighterJSON, SynEdit;
 
 type
 
@@ -24,6 +24,7 @@ type
     actImportIOCNames: TAction;
     actImportClements: TAction;
     actImportIucn: TAction;
+    actLineageLinks: TAction;
     actSortNumbers: TAction;
     actNormalizeSynonyms: TAction;
     actSspVernacularNames: TAction;
@@ -71,6 +72,7 @@ type
     lbltSortNr: TLabel;
     lbltVernacular: TLabel;
     lblrTranslations: TLabel;
+    mmLineageLinks: TMenuItem;
     pmgCopyList: TMenuItem;
     pAuthorshipFilter: TBCPanel;
     pmfsFilterWithSynonyms: TMenuItem;
@@ -132,6 +134,7 @@ type
     SaveDlg: TSaveDialog;
     SaveJsonlDlg: TSaveDialog;
     sbAddMethodTranslation: TSpeedButton;
+    sbEditMethodTranslation: TSpeedButton;
     sbFilterSynonym: TSpeedButton;
     sbEditVernacular: TSpeedButton;
     sbAddRankTranslation: TSpeedButton;
@@ -270,6 +273,8 @@ type
     splitTaxaLeft: TSplitter;
     splitPacksLeft: TSplitter;
     splitTaxaRight: TSplitter;
+    sePayload: TSynEdit;
+    SynJSONSyn1: TSynJSONSyn;
     TimerUpdate: TTimer;
     TimerOpen: TTimer;
     TimerFind: TTimer;
@@ -281,6 +286,7 @@ type
     procedure actImportClementsExecute(Sender: TObject);
     procedure actImportIOCNamesExecute(Sender: TObject);
     procedure actImportIucnExecute(Sender: TObject);
+    procedure actLineageLinksExecute(Sender: TObject);
     procedure actNormalizeSynonymsExecute(Sender: TObject);
     procedure actRewriteHierarchyExecute(Sender: TObject);
     procedure actSortNumbersExecute(Sender: TObject);
@@ -339,6 +345,7 @@ type
     procedure sbAddRankTranslationClick(Sender: TObject);
     procedure sbAddSynonymClick(Sender: TObject);
     procedure sbAddVernacularClick(Sender: TObject);
+    procedure sbEditMethodTranslationClick(Sender: TObject);
     procedure sbEditVernacularClick(Sender: TObject);
     procedure sbAdvancedFiltersClick(Sender: TObject);
     procedure sbCancelChangeClick(Sender: TObject);
@@ -421,7 +428,7 @@ uses
   io_clements, io_ioc, io_json, io_iucn,
   udm_taxa, udlg_about, udlg_loading, udlg_find, udlg_desttaxon, udlg_edithierarchy, udlg_newsubspecies, udlg_sqlfilter,
   uedt_occurrence, uedt_specieslist, uedt_vernacular, uedt_familysplit, udlg_export_species_list, uedt_rank_i18n,
-  uedt_method, uedt_method_i18n;
+  uedt_method, uedt_method_i18n, uedt_package, uedt_taxonchange, udlg_lineage_links;
 
 {$R *.lfm}
 
@@ -469,9 +476,15 @@ begin
 end;
 
 procedure TfrmTaxaEditor.actImportClementsExecute(Sender: TObject);
+var
+  ASnap: string;
 begin
   if OpenDlg.Execute then
-    ImportClementsData(OpenDlg.FileName);
+  begin
+    CreateDatabaseSnapshot(dmTaxa.sqlCon, dmTaxa.sqlTrans, IntToStr(CurrentYear - 1), ASnap);
+
+    ImportClementsData(OpenDlg.FileName, IntToStr(CurrentYear));
+  end;
 
   dmTaxa.qTaxa.Refresh;
 end;
@@ -490,6 +503,16 @@ begin
     ImportIucnData(OpenDlg.FileName);
 
   dmTaxa.qTaxa.Refresh;
+end;
+
+procedure TfrmTaxaEditor.actLineageLinksExecute(Sender: TObject);
+begin
+  dlgLineageLinks := TdlgLineageLinks.Create(nil);
+  try
+    dlgLineageLinks.ShowModal;
+  finally
+    FreeAndNil(dlgLineageLinks);
+  end;
 end;
 
 procedure TfrmTaxaEditor.actNormalizeSynonymsExecute(Sender: TObject);
@@ -2448,6 +2471,15 @@ end;
 procedure TfrmTaxaEditor.sbEditChangeClick(Sender: TObject);
 begin
   dmTaxa.qTaxaChanges.Edit;
+  edtTaxonChange := TedtTaxonChange.Create(nil);
+  try
+    if edtTaxonChange.ShowModal = mrOK then
+      dmTaxa.qTaxaChanges.Post
+    else
+      dmTaxa.qTaxaChanges.Cancel;
+  finally
+    FreeAndNil(edtTaxonChange);
+  end;
 end;
 
 procedure TfrmTaxaEditor.sbEditCountryClick(Sender: TObject);
@@ -2645,13 +2677,48 @@ begin
     dmTaxa.qTaxa.Refresh;
 end;
 
+procedure TfrmTaxaEditor.sbEditMethodTranslationClick(Sender: TObject);
+var
+  Repo: TMethodI18nRepository;
+begin
+  Repo := TMethodI18nRepository.Create(dmTaxa.sqlCon);
+  edtMethodI18n := TedtMethodI18n.Create(nil);
+  with edtMethodI18n do
+  try
+    IsNew := False;
+    Repo.GetByMethodAndLanguage(dmTaxa.qMethodsI18n.FieldByName('method_id').AsInteger,
+      dmTaxa.qMethodsI18n.FieldByName('language_id').AsInteger, Vernacular);
+    MethodId := dmTaxa.qMethods.FieldByName('method_id').AsInteger;
+    if ShowModal = mrOK then
+    begin
+      Repo.Update(Vernacular);
+      dmTaxa.qMethodsI18n.Refresh;
+    end;
+  finally
+    FreeAndNil(edtMethodI18n);
+    Repo.Free;
+  end;
+end;
+
 procedure TfrmTaxaEditor.sbEditRecordClick(Sender: TObject);
 var
   Repo: TMethodRepository;
 begin
   case nbPages.PageIndex of
     0: dmTaxa.qTaxa.Edit;
-    1: dmTaxa.qPacks.Edit;
+    1:
+    begin
+      dmTaxa.qPacks.Edit;
+      edtPackage := TedtPackage.Create(nil);
+      try
+        if edtPackage.ShowModal = mrOK then
+          dmTaxa.qPacks.Post
+        else
+          dmTaxa.qPacks.Cancel;
+      finally
+        FreeAndNil(edtPackage);
+      end;
+    end;
     2: dmTaxa.qRanks.Edit;
     3: dmTaxa.qCountries.Edit;
     4: dmTaxa.qLanguages.Edit;
@@ -2661,7 +2728,7 @@ begin
       edtMethod := TedtMethod.Create(nil);
       with edtMethod do
       try
-        IsNew := True;
+        IsNew := False;
         MethodId := dmTaxa.qMethods.FieldByName('method_id').AsInteger;
         if ShowModal = mrOK then
         begin
@@ -2721,6 +2788,15 @@ end;
 procedure TfrmTaxaEditor.sbInsertChangeClick(Sender: TObject);
 begin
   dmTaxa.qTaxaChanges.Insert;
+  edtTaxonChange := TedtTaxonChange.Create(nil);
+  try
+    if edtTaxonChange.ShowModal = mrOK then
+      dmTaxa.qTaxaChanges.Post
+    else
+      dmTaxa.qTaxaChanges.Cancel;
+  finally
+    FreeAndNil(edtTaxonChange);
+  end;
 end;
 
 procedure TfrmTaxaEditor.sbInsertRecordClick(Sender: TObject);
@@ -2729,7 +2805,19 @@ var
 begin
   case nbPages.PageIndex of
     0: dmTaxa.qTaxa.Insert;
-    1: dmTaxa.qPacks.Insert;
+    1:
+    begin
+      dmTaxa.qPacks.Insert;
+      edtPackage := TedtPackage.Create(nil);
+      try
+        if edtPackage.ShowModal = mrOK then
+          dmTaxa.qPacks.Post
+        else
+          dmTaxa.qPacks.Cancel;
+      finally
+        FreeAndNil(edtPackage);
+      end;
+    end;
     2: dmTaxa.qRanks.Insert;
     3: dmTaxa.qCountries.Insert;
     4: dmTaxa.qLanguages.Insert;

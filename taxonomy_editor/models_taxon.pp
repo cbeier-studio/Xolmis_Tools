@@ -9,6 +9,39 @@ uses
 
 type
 
+  { Metadados espaciais e dicas para orientar a resolução no Desktop/Mobile }
+  TSplitTargetInfo = record
+    TargetTaxonID: Integer;       // ID do táxon resultante (novo ou elevado)
+    NewGenusTaxonID: Integer;     // Se vazio, mantém o gênero atual
+    NewSciName: string;          // Ex: 'Turdus phaeopygus' ou 'Bubo nacurutu'
+    NewEbirdCode: string;        // Ex: 'gyfthr1'
+    NewConceptID: string;        // Ex: 'avibase-...'
+    PromoteFromSubspeciesID: Integer; // Se o alvo já existia como subespécie/grupo no banco
+    IsDefaultTarget: Boolean;    // Sugestão padrão caso simpátrico
+    SafeBBoxJSON: string;        // Ex: '{"min_lat":-10.0,"max_lat":5.5,"min_lon":-74.0,"max_lon":-44.0}'
+    HintJSON: string;            // Ex: '{"pt_BR":"Bacia Amazônica (flancos cinzentos)."}'
+  end;
+
+  TSplitTargetArray = array of TSplitTargetInfo;
+
+  { Parâmetros para executar um SPLIT completo }
+  TTaxonSplitCommand = record
+    ReleaseVersion: string;      // Ex: '2026'
+    SourceTaxonID: Integer;       // ID da espécie sendo dividida
+    KeepSourceTaxonForNominal: Boolean; // True = o táxon nominal mantém o SourceTaxonID; False = desativa o antigo e cria novos
+    ResolutionMode: string;      // 'AUTO', 'GEO_BBOX', 'MANUAL_SYMPATRIC'
+    Targets: TSplitTargetArray;
+  end;
+
+  { Parâmetros para executar um LUMP (Agrupamento) completo }
+  TTaxonLumpCommand = record
+    ReleaseVersion: string;      // Ex: '2026'
+    SourceTaxonIDs: TIntegerArray;// IDs das espécies que estão sendo absorvidas/rebaixadas
+    TargetSpeciesID: Integer;     // ID da espécie válida que vai recebê-las
+    TargetRankID: Integer;       // Nível de destino: Subespécie, Grupo monotípico ou politípico
+    DemoteToSubspecies: Boolean; // True = rebaixa o táxon antigo para subespécie; False = apenas sinonimiza direto
+  end;
+
   { TCustomTaxon }
 
   TCustomTaxon = class(TXolmisRecord)
@@ -84,6 +117,8 @@ type
   TTaxonRepository = class(TXolmisRepository)
   protected
     function TableName: string; override;
+    procedure CopySynonymsToNewSplitTarget(const aSourceTaxonId, aTargetTaxonId: Integer;
+      const aOldSpeciesName, aNewSpeciesName: String);
   public
     function Exists(const Id: Integer): Boolean; override;
     procedure FindBy(const FieldName: String; const Value: Variant; E: TXolmisRecord); override;
@@ -92,6 +127,11 @@ type
     procedure Insert(E: TXolmisRecord); override;
     procedure Update(E: TXolmisRecord); override;
     procedure Delete(E: TXolmisRecord); override;
+
+    procedure RegisterLineageLink(const AReleaseVer, ALinkType, AResMode, ABBoxJSON, AHintJSON: string;
+      ASourceID, ATargetID: Integer; AIsDefault: Boolean);
+    procedure ExecuteSplit(const ACmd: TTaxonSplitCommand; ASpeciesRankID: Integer);
+    procedure ExecuteLump(const ACmd: TTaxonLumpCommand);
   end;
 
   { TSynonym }
@@ -175,6 +215,54 @@ type
     procedure Insert(E: TXolmisRecord); override;
     procedure Update(E: TXolmisRecord); override;
     procedure Delete(E: TXolmisRecord); override;
+  end;
+
+  { TLineageLink }
+
+  TLineageLink = class(TXolmisRecord)
+  protected
+    FReleaseVersion: String;
+    FLinkType: String;
+    FSourceTaxonId: Integer;
+    FTargetTaxonId: Integer;
+    FResolutionMode: String;
+    FSafeBBoxJson: String;
+    FHintJson: String;
+    FIsDefaultTarget: Boolean;
+  public
+    constructor Create(aValue: Integer = 0); reintroduce; virtual;
+    procedure Clear; override;
+    procedure Assign(Source: TPersistent); override;
+    function Validate(out Msg: string): Boolean; virtual;
+    // Helpers para ler/gravar coordenadas do SafeBBoxJson via fpjson
+    function GetBBoxBounds(out aMinLat, aMaxLat, aMinLon, aMaxLon: Double): Boolean;
+    procedure SetBBoxBounds(const aMinLat, aMaxLat, aMinLon, aMaxLon: Double);
+    function GetHint(const aLangCode: String): String;
+    procedure SetHint(const aLangCode, aText: String);
+  published
+    property ReleaseVersion: String read FReleaseVersion write FReleaseVersion;
+    property LinkType: String read FLinkType write FLinkType;
+    property SourceTaxonId: Integer read FSourceTaxonId write FSourceTaxonId;
+    property TargetTaxonId: Integer read FTargetTaxonId write FTargetTaxonId;
+    property ResolutionMode: String read FResolutionMode write FResolutionMode;
+    property SafeBBoxJson: String read FSafeBBoxJson write FSafeBBoxJson;
+    property HintJson: String read FHintJson write FHintJson;
+    property IsDefaultTarget: Boolean read FIsDefaultTarget write FIsDefaultTarget;
+  end;
+
+  { TLineageLinkRepository }
+
+  TLineageLinkRepository = class(TXolmisRepository)
+  protected
+    function TableName: string; override;
+  public
+    function Exists(const Id: Integer): Boolean; override;
+    procedure GetById(const Id: Integer; E: TXolmisRecord); override;
+    procedure Hydrate(aDataSet: TDataSet; E: TXolmisRecord); override;
+    procedure Insert(E: TXolmisRecord); override;
+    procedure Update(E: TXolmisRecord); override;
+    procedure Delete(E: TXolmisRecord); override;
+    procedure UpsertLink(E: TLineageLink);
   end;
 
 implementation
@@ -398,6 +486,86 @@ end;
 
 { TTaxonRepository }
 
+procedure TTaxonRepository.CopySynonymsToNewSplitTarget(const aSourceTaxonId, aTargetTaxonId: Integer;
+  const aOldSpeciesName, aNewSpeciesName: String);
+var
+  Qry: TSQLQuery;
+begin
+  if (aSourceTaxonId <= 0) or (aTargetTaxonId <= 0) then
+    Exit;
+
+  Qry := NewQuery;
+  try
+    // 1. Se for o próprio táxon sendo elevado/renomeado no mesmo ID, desmarca a validade dos sinônimos antigos
+    if aSourceTaxonId = aTargetTaxonId then
+    begin
+      Qry.SQL.Text :=
+        'UPDATE zoo_taxa_synonyms SET ' +
+        '  valid_status = 0, ' +
+        '  update_date = datetime(''now'', ''subsec'') ' +
+        'WHERE taxon_id = :tgt_id AND full_name <> :new_name';
+      Qry.ParamByName('tgt_id').AsInteger := aTargetTaxonId;
+      Qry.ParamByName('new_name').AsString := aNewSpeciesName;
+      Qry.ExecSQL;
+    end
+    else
+    begin
+      // 2. Copia todos os sinônimos existentes da espécie-mãe para a nova espécie (como não-válidos / históricos)
+      Qry.SQL.Text :=
+        'INSERT INTO zoo_taxa_synonyms (taxon_id, full_name, valid_status, insert_date) ' +
+        'SELECT :tgt_id, s.full_name, 0, datetime(''now'', ''subsec'') ' +
+        'FROM zoo_taxa_synonyms s ' +
+        'WHERE s.taxon_id = :src_id ' +
+        '  AND NOT EXISTS (' +
+        '    SELECT 1 FROM zoo_taxa_synonyms existing ' +
+        '    WHERE existing.taxon_id = :tgt_id ' +
+        '      AND existing.full_name = s.full_name COLLATE NOCASE' +
+        '  )';
+      Qry.ParamByName('tgt_id').AsInteger := aTargetTaxonId;
+      Qry.ParamByName('src_id').AsInteger := aSourceTaxonId;
+      Qry.ExecSQL;
+
+      // 3. Garante que o nome científico antigo da espécie-mãe conste como sinônimo histórico no novo táxon
+      if (Trim(aOldSpeciesName) <> EmptyStr) and (not SameText(aOldSpeciesName, aNewSpeciesName)) then
+      begin
+        Qry.SQL.Text :=
+          'INSERT INTO zoo_taxa_synonyms (taxon_id, full_name, valid_status, insert_date) ' +
+          'SELECT :tgt_id, :old_name, 0, datetime(''now'', ''subsec'') ' +
+          'WHERE NOT EXISTS (' +
+          '  SELECT 1 FROM zoo_taxa_synonyms ' +
+          '  WHERE taxon_id = :tgt_id AND full_name = :old_name COLLATE NOCASE' +
+          ')';
+        Qry.ParamByName('tgt_id').AsInteger := aTargetTaxonId;
+        Qry.ParamByName('old_name').AsString := aOldSpeciesName;
+        Qry.ExecSQL;
+      end;
+    end;
+
+    // 4. Garante que o novo nome científico válido esteja registrado com valid_status = 1
+    Qry.SQL.Text :=
+      'UPDATE zoo_taxa_synonyms SET ' +
+      '  valid_status = 1, ' +
+      '  active_status = 1, ' +
+      '  update_date = datetime(''now'', ''subsec'') ' +
+      'WHERE taxon_id = :tgt_id AND full_name = :new_name COLLATE NOCASE';
+    Qry.ParamByName('tgt_id').AsInteger := aTargetTaxonId;
+    Qry.ParamByName('new_name').AsString := aNewSpeciesName;
+    Qry.ExecSQL;
+
+    if Qry.RowsAffected = 0 then
+    begin
+      Qry.SQL.Text :=
+        'INSERT INTO zoo_taxa_synonyms (taxon_id, full_name, valid_status, insert_date) ' +
+        'VALUES (:tgt_id, :new_name, 1, datetime(''now'', ''subsec''))';
+      Qry.ParamByName('tgt_id').AsInteger := aTargetTaxonId;
+      Qry.ParamByName('new_name').AsString := aNewSpeciesName;
+      Qry.ExecSQL;
+    end;
+  finally
+    FreeAndNil(Qry);
+  end;
+end;
+
 procedure TTaxonRepository.Delete(E: TXolmisRecord);
 var
   Qry: TSQLQuery;
@@ -435,6 +603,250 @@ begin
     end;
   finally
     FreeAndNil(Qry);
+  end;
+end;
+
+procedure TTaxonRepository.ExecuteLump(const ACmd: TTaxonLumpCommand);
+var
+  OldSciName, TargetGenusName, Epithet, NewSubspName: string;
+  Q: TSQLQuery;
+  SrcID, SpacePos: Integer;
+begin
+  if Length(ACmd.SourceTaxonIDs) = 0 then
+    raise Exception.Create('Informe ao menos um táxon de origem para o LUMP.');
+
+  Q := TSQLQuery.Create(nil);
+  try
+    Q.DataBase := dmTaxa.sqlCon;
+    Q.Transaction := dmTaxa.sqlTrans;
+
+    try
+      // Busca o nome científico da espécie receptora (TargetSpeciesID)
+      Q.SQL.Text := 'SELECT sci_name FROM zoo_taxa WHERE taxon_id = :tgt_id;';
+      Q.ParamByName('tgt_id').AsInteger := ACmd.TargetSpeciesID;
+      Q.Open;
+      if Q.EOF then
+        raise Exception.CreateFmt('Espécie de destino (%s) não encontrada.', [ACmd.TargetSpeciesID]);
+      TargetGenusName := Q.FieldByName('sci_name').AsString; // Ex: 'Turdus albicollis'
+      Q.Close;
+
+      for SrcID in ACmd.SourceTaxonIDs do
+      begin
+        if SrcID = ACmd.TargetSpeciesID then
+          Continue;
+
+        // Obtém o nome antigo do táxon que será agrupado
+        Q.SQL.Text := 'SELECT sci_name FROM zoo_taxa WHERE taxon_id = :src_id;';
+        Q.ParamByName('src_id').AsInteger := SrcID;
+        Q.Open;
+        if Q.EOF then
+        begin
+          Q.Close;
+          Continue;
+        end;
+        OldSciName := Q.FieldByName('sci_name').AsString;
+        Q.Close;
+
+        // 1. Insere o nome antigo como sinônimo na espécie de destino (Regra 5.6)
+        Q.SQL.Text :=
+          'INSERT OR IGNORE INTO zoo_synonyms (taxon_id, synonym_name) ' +
+          'VALUES (:tgt_id, :syn_name);';
+        Q.ParamByName('tgt_id').AsInteger := ACmd.TargetSpeciesID;
+        Q.ParamByName('syn_name').AsString := OldSciName;
+        Q.ExecSQL;
+
+        // 2. Mescla ocorrências de países da espécie absorvida para a espécie destino
+        Q.SQL.Text :=
+          'INSERT OR IGNORE INTO zoo_countries (taxon_id, country_id, status) ' +
+          'SELECT :tgt_id, country_id, status FROM zoo_countries WHERE taxon_id = :src_id;';
+        Q.ParamByName('tgt_id').AsInteger := ACmd.TargetSpeciesID;
+        Q.ParamByName('src_id').AsInteger := SrcID;
+        Q.ExecSQL;
+
+        // 3. Rebaixa para subespécie/grupo ou desativa como sinônimo puro
+        if ACmd.DemoteToSubspecies then
+        begin
+          // Extrai o epíteto específico antigo para formar o trinômio
+          SpacePos := Pos(' ', OldSciName);
+          if SpacePos > 0 then
+            Epithet := Copy(OldSciName, SpacePos + 1, MaxInt)
+          else
+            Epithet := OldSciName;
+          NewSubspName := TargetGenusName + ' ' + Epithet;
+
+          Q.SQL.Text :=
+            'UPDATE zoo_taxa SET ' +
+            '  parent_taxon_id = :tgt_id, ' +
+            '  rank_id = :new_rank, ' +
+            '  sci_name = :new_trinomial ' +
+            'WHERE taxon_id = :src_id;';
+          Q.ParamByName('tgt_id').AsInteger := ACmd.TargetSpeciesID;
+          Q.ParamByName('new_rank').AsInteger := ACmd.TargetRankID;
+          Q.ParamByName('new_trinomial').AsString := NewSubspName;
+          Q.ParamByName('src_id').AsInteger := SrcID;
+          Q.ExecSQL;
+
+          // Caso a espécie absorvida já tivesse subespécies filhas, re-aponta para a espécie destino
+          Q.SQL.Text :=
+            'UPDATE zoo_taxa SET parent_taxon_id = :tgt_id WHERE parent_taxon_id = :src_id;';
+          Q.ParamByName('tgt_id').AsInteger := ACmd.TargetSpeciesID;
+          Q.ParamByName('src_id').AsInteger := SrcID;
+          Q.ExecSQL;
+        end
+        else
+        begin
+          // Apenas desativa o táxon antigo da lista de aceitos
+          Q.SQL.Text := 'UPDATE zoo_taxa SET accepted = 0 WHERE taxon_id = :src_id;';
+          Q.ParamByName('src_id').AsInteger := SrcID;
+          Q.ExecSQL;
+        end;
+
+        // 4. Registra o ponteiro genealógico para o Diff futuro!
+        RegisterLineageLink(ACmd.ReleaseVersion, 'LUMP', 'AUTO', '', '', SrcID, ACmd.TargetSpeciesID, True);
+      end;
+
+      dmTaxa.sqlTrans.CommitRetaining;
+    except
+      on E: Exception do
+      begin
+        dmTaxa.sqlTrans.RollbackRetaining;
+        raise;
+      end;
+    end;
+  finally
+    Q.Free;
+  end;
+end;
+
+procedure TTaxonRepository.ExecuteSplit(const ACmd: TTaxonSplitCommand; ASpeciesRankID: Integer);
+var
+  Target: TSplitTargetInfo;
+  Q: TSQLQuery;
+  OldSciName: string;
+  ParentGenusID: Integer;
+begin
+  if Length(ACmd.Targets) < 2 then
+    raise Exception.Create('Uma operação de SPLIT exige pelo menos 2 táxons resultantes.');
+
+  Q := TSQLQuery.Create(nil);
+  try
+    Q.DataBase := dmTaxa.sqlCon;
+    Q.Transaction := dmTaxa.sqlTrans;
+
+    try
+      // 1. Obtém os metadados básicos da espécie original
+      Q.SQL.Text := 'SELECT sci_name, parent_taxon_id FROM zoo_taxa WHERE taxon_id = :id';
+      Q.ParamByName('id').AsInteger := ACmd.SourceTaxonID;
+      Q.Open;
+      if Q.EOF then
+        raise Exception.CreateFmt('Táxon original (%s) não encontrado.', [ACmd.SourceTaxonID]);
+      OldSciName := Q.FieldByName('sci_name').AsString;
+      ParentGenusID := Q.FieldByName('parent_taxon_id').AsInteger;
+      Q.Close;
+
+      // 2. Processa cada táxon resultante do Split
+      for Target in ACmd.Targets do
+      begin
+        // Caso A: É uma subespécie existente sendo promovida a espécie (Regra 5.5 do XTS)
+        if (Target.PromoteFromSubspeciesID > 0) then
+        begin
+          // Promove a subespécie para espécie e atualiza o binômio/gênero
+          Q.SQL.Text :=
+            'UPDATE zoo_taxa SET ' +
+            '  rank_id = :rank_sp, ' +
+            '  parent_taxon_id = COALESCE(NULLIF(:new_genus, ''''), :default_genus), ' +
+            '  sci_name = :new_name, ' +
+            '  ebird_code = :new_code, ' +
+            '  concept_id = COALESCE(NULLIF(:new_concept, ''''), concept_id) ' +
+            'WHERE taxon_id = :sub_id;';
+          Q.ParamByName('rank_sp').AsInteger := ASpeciesRankID;
+          Q.ParamByName('new_genus').AsInteger := Target.NewGenusTaxonID;
+          Q.ParamByName('default_genus').AsInteger := ParentGenusID;
+          Q.ParamByName('new_name').AsString := Target.NewSciName;
+          Q.ParamByName('new_code').AsString := Target.NewEbirdCode;
+          Q.ParamByName('new_concept').AsString := Target.NewConceptID;
+          Q.ParamByName('sub_id').AsInteger := Target.PromoteFromSubspeciesID;
+          Q.ExecSQL;
+
+          // Registra o vínculo da subespécie promovida E da espécie mãe dividida
+          RegisterLineageLink(
+            ACmd.ReleaseVersion, 'SPLIT', ACmd.ResolutionMode,
+            Target.SafeBBoxJSON, Target.HintJSON, ACmd.SourceTaxonID,
+            Target.PromoteFromSubspeciesID, Target.IsDefaultTarget
+          );
+        end
+        // Caso B: É o próprio táxon nominal mantendo o ID original (ex: Turdus albicollis s.s.)
+        else if (Target.TargetTaxonID = ACmd.SourceTaxonID) and ACmd.KeepSourceTaxonForNominal then
+        begin
+          Q.SQL.Text :=
+            'UPDATE zoo_taxa SET ' +
+            '  parent_taxon_id = COALESCE(NULLIF(:new_genus, ''''), parent_taxon_id), ' +
+            '  sci_name = :new_name, ' +
+            '  ebird_code = :new_code ' +
+            'WHERE taxon_id = :id;';
+          Q.ParamByName('new_genus').AsInteger := Target.NewGenusTaxonID;
+          Q.ParamByName('new_name').AsString := Target.NewSciName;
+          Q.ParamByName('new_code').AsString := Target.NewEbirdCode;
+          Q.ParamByName('id').AsInteger := ACmd.SourceTaxonID;
+          Q.ExecSQL;
+
+          RegisterLineageLink(
+            ACmd.ReleaseVersion, 'SPLIT', ACmd.ResolutionMode,
+            Target.SafeBBoxJSON, Target.HintJSON, ACmd.SourceTaxonID,
+            ACmd.SourceTaxonID, Target.IsDefaultTarget
+          );
+        end
+        // Caso C: Novo registro em zoo_taxa clonando os metadados da espécie mãe (Regra 5.5)
+        else
+        begin
+          Q.SQL.Text :=
+            'INSERT INTO zoo_taxa ' +
+            '  (taxon_id, parent_taxon_id, rank_id, sci_name, author, ebird_code, ' +
+            '   concept_id, iucn_status, distribution, sort_number, extinct, accepted) ' +
+            'SELECT ' +
+            '  :new_id, COALESCE(NULLIF(:new_genus, ''''), parent_taxon_id), :rank_sp, ' +
+            '  :new_name, author, :new_code, :new_concept, iucn_status, ' +
+            '  distribution, sort_number, extinct, 1 ' +
+            'FROM zoo_taxa WHERE taxon_id = :src_id;';
+          Q.ParamByName('new_id').AsInteger := Target.TargetTaxonID;
+          Q.ParamByName('new_genus').AsInteger := Target.NewGenusTaxonID;
+          Q.ParamByName('rank_sp').AsInteger := ASpeciesRankID;
+          Q.ParamByName('new_name').AsString := Target.NewSciName;
+          Q.ParamByName('new_code').AsString := Target.NewEbirdCode;
+          Q.ParamByName('new_concept').AsString := Target.NewConceptID;
+          Q.ParamByName('src_id').AsInteger := ACmd.SourceTaxonID;
+          Q.ExecSQL;
+
+          // Transfere o nome antigo e sinônimos como sinônimos do novo táxon (Regra 5.5)
+          //CopySynonymsToNewSplitTarget(ACmd.SourceTaxonID, Target.TargetTaxonID, OldSciName);
+          CopySynonymsToNewSplitTarget(ACmd.SourceTaxonID, Target.TargetTaxonID, OldSciName, Target.NewSciName);
+
+          RegisterLineageLink(
+            ACmd.ReleaseVersion, 'SPLIT', ACmd.ResolutionMode,
+            Target.SafeBBoxJSON, Target.HintJSON, ACmd.SourceTaxonID,
+            Target.TargetTaxonID, Target.IsDefaultTarget
+          );
+        end;
+      end;
+
+      // 3. Se o táxon original não foi reaproveitado como nominal, desativa/remove dos aceitos
+      if not ACmd.KeepSourceTaxonForNominal then
+      begin
+        Q.SQL.Text := 'UPDATE zoo_taxa SET accepted = 0 WHERE taxon_id = :src_id;';
+        Q.ParamByName('src_id').AsInteger := ACmd.SourceTaxonID;
+        Q.ExecSQL;
+      end;
+
+      dmTaxa.sqlTrans.CommitRetaining;
+    except
+      on E: Exception do
+      begin
+        dmTaxa.sqlTrans.RollbackRetaining;
+        raise;
+      end;
+    end;
+  finally
+    Q.Free;
   end;
 end;
 
@@ -689,6 +1101,52 @@ begin
     ExecSQL;
   finally
     FreeAndNil(Qry);
+  end;
+end;
+
+procedure TTaxonRepository.RegisterLineageLink(const AReleaseVer, ALinkType, AResMode, ABBoxJSON, AHintJSON: string;
+  ASourceID, ATargetID: Integer; AIsDefault: Boolean);
+const
+  SQL_UPSERT_LINK =
+    'INSERT INTO taxon_lineage_links ' +
+    '  (release_version, link_type, source_taxon_id, target_taxon_id, ' +
+    '   resolution_mode, safe_bbox_json, hint_json, is_default_target) ' +
+    'VALUES ' +
+    '  (:ver, :ltype, :src_id, :tgt_id, :rmode, :bbox, :hint, :def) ' +
+    'ON CONFLICT(release_version, link_type, source_taxon_id, target_taxon_id) ' +
+    'DO UPDATE SET ' +
+    '  resolution_mode = excluded.resolution_mode, ' +
+    '  safe_bbox_json = excluded.safe_bbox_json, ' +
+    '  hint_json = excluded.hint_json, ' +
+    '  is_default_target = excluded.is_default_target;';
+var
+  Q: TSQLQuery;
+begin
+  Q := TSQLQuery.Create(nil);
+  try
+    Q.DataBase := dmTaxa.sqlCon;
+    Q.Transaction := dmTaxa.sqlTrans;
+    Q.SQL.Text := SQL_UPSERT_LINK;
+    Q.ParamByName('ver').AsString := AReleaseVer;
+    Q.ParamByName('ltype').AsString := ALinkType;
+    Q.ParamByName('src_id').AsInteger := ASourceID;
+    Q.ParamByName('tgt_id').AsInteger := ATargetID;
+    Q.ParamByName('rmode').AsString := AResMode;
+
+    if Trim(ABBoxJSON) <> '' then
+      Q.ParamByName('bbox').AsString := ABBoxJSON
+    else
+      Q.ParamByName('bbox').Clear;
+
+    if Trim(AHintJSON) <> '' then
+      Q.ParamByName('hint').AsString := AHintJSON
+    else
+      Q.ParamByName('hint').Clear;
+
+    Q.ParamByName('def').AsInteger := Ord(AIsDefault);
+    Q.ExecSQL;
+  finally
+    Q.Free;
   end;
 end;
 
@@ -1616,6 +2074,332 @@ begin
     ParamByName('vernacular_id').AsInteger := R.Id;
 
     ExecSQL;
+  finally
+    FreeAndNil(Qry);
+  end;
+end;
+
+{ TLineageLink }
+
+constructor TLineageLink.Create(aValue: Integer);
+begin
+  inherited Create;
+  if aValue <> 0 then
+    FId := aValue;
+end;
+
+procedure TLineageLink.Assign(Source: TPersistent);
+begin
+  inherited Assign(Source);
+  if Source is TLineageLink then
+  begin
+    FReleaseVersion := TLineageLink(Source).ReleaseVersion;
+    FLinkType := TLineageLink(Source).LinkType;
+    FSourceTaxonId := TLineageLink(Source).SourceTaxonId;
+    FTargetTaxonId := TLineageLink(Source).TargetTaxonId;
+    FResolutionMode := TLineageLink(Source).ResolutionMode;
+    FSafeBBoxJson := TLineageLink(Source).SafeBBoxJson;
+    FHintJson := TLineageLink(Source).HintJson;
+    FIsDefaultTarget := TLineageLink(Source).IsDefaultTarget;
+  end;
+end;
+
+procedure TLineageLink.Clear;
+begin
+  inherited Clear;
+  FReleaseVersion := EmptyStr;
+  FLinkType := 'SPLIT';
+  FSourceTaxonId := 0;
+  FTargetTaxonId := 0;
+  FResolutionMode := 'AUTO';
+  FSafeBBoxJson := EmptyStr;
+  FHintJson := EmptyStr;
+  FIsDefaultTarget := False;
+end;
+
+function TLineageLink.GetBBoxBounds(out aMinLat, aMaxLat, aMinLon, aMaxLon: Double): Boolean;
+var
+  Data: TJSONData;
+  Obj: TJSONObject;
+begin
+  Result := False;
+  aMinLat := 0; aMaxLat := 0; aMinLon := 0; aMaxLon := 0;
+  if Trim(FSafeBBoxJson) = EmptyStr then Exit;
+  try
+    Data := GetJSON(FSafeBBoxJson);
+    try
+      if Data is TJSONObject then
+      begin
+        Obj := TJSONObject(Data);
+        aMinLat := Obj.Get('min_lat', 0.0);
+        aMaxLat := Obj.Get('max_lat', 0.0);
+        aMinLon := Obj.Get('min_lon', 0.0);
+        aMaxLon := Obj.Get('max_lon', 0.0);
+        Result := True;
+      end;
+    finally
+      Data.Free;
+    end;
+  except
+    Result := False;
+  end;
+end;
+
+function TLineageLink.GetHint(const aLangCode: String): String;
+var
+  Data: TJSONData;
+begin
+  Result := EmptyStr;
+  if Trim(FHintJson) = EmptyStr then Exit;
+  try
+    Data := GetJSON(FHintJson);
+    try
+      if Data is TJSONObject then
+        Result := TJSONObject(Data).Get(aLangCode, '');
+    finally
+      Data.Free;
+    end;
+  except
+    Result := EmptyStr;
+  end;
+end;
+
+procedure TLineageLink.SetBBoxBounds(const aMinLat, aMaxLat, aMinLon, aMaxLon: Double);
+var
+  Obj: TJSONObject;
+begin
+  Obj := TJSONObject.Create;
+  try
+    Obj.Add('min_lat', aMinLat);
+    Obj.Add('max_lat', aMaxLat);
+    Obj.Add('min_lon', aMinLon);
+    Obj.Add('max_lon', aMaxLon);
+    FSafeBBoxJson := Obj.AsJSON;
+  finally
+    Obj.Free;
+  end;
+end;
+
+procedure TLineageLink.SetHint(const aLangCode, aText: String);
+var
+  Data: TJSONData;
+  Obj: TJSONObject;
+begin
+  Obj := nil;
+  if Trim(FHintJson) <> EmptyStr then
+  begin
+    try
+      Data := GetJSON(FHintJson);
+      if Data is TJSONObject then
+        Obj := TJSONObject(Data)
+      else
+        Data.Free;
+    except
+      Obj := nil;
+    end;
+  end;
+  if Obj = nil then
+    Obj := TJSONObject.Create;
+  try
+    if Trim(aText) = EmptyStr then
+      Obj.Delete(aLangCode)
+    else
+      Obj.Strings[aLangCode] := Trim(aText);
+
+    if Obj.Count > 0 then
+      FHintJson := Obj.AsJSON
+    else
+      FHintJson := EmptyStr;
+  finally
+    Obj.Free;
+  end;
+end;
+
+function TLineageLink.Validate(out Msg: string): Boolean;
+begin
+  if Trim(FReleaseVersion) = EmptyStr then
+    Exit(False);
+  if (FSourceTaxonId <= 0) or (FTargetTaxonId <= 0) then
+  begin
+    Msg := 'Source and Target Taxon IDs are required.';
+    Exit(False);
+  end;
+  Msg := '';
+  Result := True;
+end;
+
+{ TLineageLinkRepository }
+
+procedure TLineageLinkRepository.Delete(E: TXolmisRecord);
+var
+  Qry: TSQLQuery;
+begin
+  Qry := NewQuery;
+  try
+    Qry.SQL.Text := 'DELETE FROM taxon_lineage_links WHERE link_id = :id';
+    Qry.ParamByName('id').AsInteger := E.Id;
+    Qry.ExecSQL;
+  finally
+    FreeAndNil(Qry);
+  end;
+end;
+
+function TLineageLinkRepository.Exists(const Id: Integer): Boolean;
+var
+  Qry: TSQLQuery;
+begin
+  Qry := NewQuery;
+  try
+    Qry.SQL.Text := 'SELECT 1 FROM taxon_lineage_links WHERE link_id = :id LIMIT 1';
+    Qry.ParamByName('id').AsInteger := Id;
+    Qry.Open;
+    Result := not Qry.EOF;
+  finally
+    FreeAndNil(Qry);
+  end;
+end;
+
+procedure TLineageLinkRepository.GetById(const Id: Integer; E: TXolmisRecord);
+var
+  Qry: TSQLQuery;
+begin
+  if not (E is TLineageLink) then
+    raise Exception.Create('GetById: Expected TLineageLink');
+  Qry := NewQuery;
+  try
+    Qry.SQL.Text := 'SELECT * FROM taxon_lineage_links WHERE link_id = :id';
+    Qry.ParamByName('id').AsInteger := Id;
+    Qry.Open;
+    if not Qry.EOF then
+      Hydrate(Qry, E);
+  finally
+    FreeAndNil(Qry);
+  end;
+end;
+
+procedure TLineageLinkRepository.Hydrate(aDataSet: TDataSet; E: TXolmisRecord);
+var
+  R: TLineageLink;
+begin
+  if (aDataSet = nil) or (E = nil) or aDataSet.EOF then Exit;
+  R := TLineageLink(E);
+  with aDataSet do
+  begin
+    R.Id := FieldByName('link_id').AsInteger;
+    R.ReleaseVersion := FieldByName('release_version').AsString;
+    R.LinkType := FieldByName('link_type').AsString;
+    R.SourceTaxonId := FieldByName('source_taxon_id').AsInteger;
+    R.TargetTaxonId := FieldByName('target_taxon_id').AsInteger;
+    R.ResolutionMode := FieldByName('resolution_mode').AsString;
+    R.SafeBBoxJson := FieldByName('safe_bbox_json').AsString;
+    R.HintJson := FieldByName('hint_json').AsString;
+    R.IsDefaultTarget := FieldByName('is_default_target').AsBoolean;
+  end;
+end;
+
+procedure TLineageLinkRepository.Insert(E: TXolmisRecord);
+var
+  Qry: TSQLQuery;
+  R: TLineageLink;
+begin
+  if not (E is TLineageLink) then
+    raise Exception.Create('Insert: Expected TLineageLink');
+  R := TLineageLink(E);
+  Qry := NewQuery;
+  try
+    Qry.SQL.Text :=
+      'INSERT INTO taxon_lineage_links (' +
+      '  release_version, link_type, source_taxon_id, target_taxon_id, ' +
+      '  resolution_mode, safe_bbox_json, hint_json, is_default_target, insert_date) ' +
+      'VALUES (' +
+      '  :ver, :ltype, :src_id, :tgt_id, :rmode, :bbox, :hint, :def, datetime(''now'', ''subsec''))';
+    Qry.ParamByName('ver').AsString := R.ReleaseVersion;
+    Qry.ParamByName('ltype').AsString := R.LinkType;
+    Qry.ParamByName('src_id').AsInteger := R.SourceTaxonId;
+    Qry.ParamByName('tgt_id').AsInteger := R.TargetTaxonId;
+    Qry.ParamByName('rmode').AsString := R.ResolutionMode;
+    SetStrParam(Qry.ParamByName('bbox'), R.SafeBBoxJson);
+    SetStrParam(Qry.ParamByName('hint'), R.HintJson);
+    Qry.ParamByName('def').AsBoolean := R.IsDefaultTarget;
+    Qry.ExecSQL;
+
+    Qry.SQL.Text := 'SELECT last_insert_rowid()';
+    Qry.Open;
+    R.Id := Qry.Fields[0].AsInteger;
+    Qry.Close;
+  finally
+    FreeAndNil(Qry);
+  end;
+end;
+
+function TLineageLinkRepository.TableName: string;
+begin
+  Result := 'taxon_lineage_links';
+end;
+
+procedure TLineageLinkRepository.Update(E: TXolmisRecord);
+var
+  Qry: TSQLQuery;
+  R: TLineageLink;
+begin
+  if not (E is TLineageLink) then
+    raise Exception.Create('Update: Expected TLineageLink');
+  R := TLineageLink(E);
+  Qry := NewQuery;
+  try
+    Qry.SQL.Text :=
+      'UPDATE taxon_lineage_links SET ' +
+      '  release_version = :ver, ' +
+      '  link_type = :ltype, ' +
+      '  source_taxon_id = :src_id, ' +
+      '  target_taxon_id = :tgt_id, ' +
+      '  resolution_mode = :rmode, ' +
+      '  safe_bbox_json = :bbox, ' +
+      '  hint_json = :hint, ' +
+      '  is_default_target = :def, ' +
+      '  update_date = datetime(''now'', ''subsec'') ' +
+      'WHERE link_id = :id';
+    Qry.ParamByName('ver').AsString := R.ReleaseVersion;
+    Qry.ParamByName('ltype').AsString := R.LinkType;
+    Qry.ParamByName('src_id').AsInteger := R.SourceTaxonId;
+    Qry.ParamByName('tgt_id').AsInteger := R.TargetTaxonId;
+    Qry.ParamByName('rmode').AsString := R.ResolutionMode;
+    SetStrParam(Qry.ParamByName('bbox'), R.SafeBBoxJson);
+    SetStrParam(Qry.ParamByName('hint'), R.HintJson);
+    Qry.ParamByName('def').AsBoolean := R.IsDefaultTarget;
+    Qry.ParamByName('id').AsInteger := R.Id;
+    Qry.ExecSQL;
+  finally
+    FreeAndNil(Qry);
+  end;
+end;
+
+procedure TLineageLinkRepository.UpsertLink(E: TLineageLink);
+var
+  Qry: TSQLQuery;
+begin
+  Qry := NewQuery;
+  try
+    Qry.SQL.Text :=
+      'SELECT link_id FROM taxon_lineage_links ' +
+      'WHERE release_version = :ver AND link_type = :ltype ' +
+      '  AND source_taxon_id = :src_id AND target_taxon_id = :tgt_id';
+    Qry.ParamByName('ver').AsString := E.ReleaseVersion;
+    Qry.ParamByName('ltype').AsString := E.LinkType;
+    Qry.ParamByName('src_id').AsInteger := E.SourceTaxonId;
+    Qry.ParamByName('tgt_id').AsInteger := E.TargetTaxonId;
+    Qry.Open;
+    if not Qry.EOF then
+    begin
+      E.Id := Qry.Fields[0].AsInteger;
+      Qry.Close;
+      Update(E);
+    end
+    else
+    begin
+      Qry.Close;
+      Insert(E);
+    end;
   finally
     FreeAndNil(Qry);
   end;

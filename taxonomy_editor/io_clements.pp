@@ -7,28 +7,103 @@ interface
 uses
   Classes, SysUtils, Forms, Dialogs, DB, SQLDB, SdfData, StrUtils;
 
-  procedure ImportClementsData(aFilename: String);
+  procedure ImportClementsData(const aFilename: String; const aReleaseVersion: String);
 
 implementation
 
 uses
   utils_global, utils_dialogs, utils_taxonomy, data_getvalue, models_taxon, udm_taxa, udlg_loading;
 
-procedure ImportClementsData(aFilename: String);
+function CategoryToZooRank(const aCategory: String): TZooRank;
+begin
+  case LowerCase(Trim(aCategory)) of
+    'order':              Result := trOrder;
+    'family':             Result := trFamily;
+    'species':            Result := trSpecies;
+    'subspecies':         Result := trSubspecies;
+    'group (monotypic)':  Result := trMonotypicGroup;
+    'group (polytypic)':  Result := trPolitypicGroup;
+    'domestic':           Result := trDomestic;
+    'form':               Result := trForm;
+    'spuh':               Result := trSpuh;
+    'slash':              Result := trSlash;
+    'hybrid':             Result := trHybrid;
+    'intergrade':         Result := trIntergrade;
+  else
+    Result := trNone;
+  end;
+end;
+
+{ Resolve o ParentTaxonId para qualquer linha do CSV (tanto no Insert quanto no Update),
+  criando o Gênero automaticamente caso ainda não exista }
+function ResolveParentTaxonId(CSV: TSdfDataSet; aRank: TZooRank; Repo: TTaxonRepository): Integer;
+var
+  SciName, FamName, GenusName, SpeciesBinomial: String;
+  FGenus: TTaxon;
+begin
+  Result := 0;
+  SciName := Trim(CSV.FieldByName('scientific name').AsString);
+  FamName := ExtractWord(1, Trim(CSV.FieldByName('family').AsString), [' ', '(']);
+
+  case aRank of
+    trFamily:
+      Result := GetKey('zoo_taxa', 'taxon_id', 'full_name', Trim(CSV.FieldByName('order').AsString));
+
+    trSpecies, trSpuh, trSlash, trHybrid, trDomestic:
+      begin
+        // Se for um spuh/slash de nível de família (ex: "Trochilidae sp.") ou intergenérico com barra
+        if (Pos('/', SciName) > 0) or (SameText(ExtractWord(1, SciName, [' ']), FamName)) then
+          Result := GetKey('zoo_taxa', 'taxon_id', 'full_name', FamName)
+        else
+        begin
+          GenusName := ExtractWord(1, SciName, [' ']);
+          Result := GetKey('zoo_taxa', 'taxon_id', 'full_name', GenusName);
+          if not Repo.Exists(Result) then
+          begin
+            FGenus := TTaxon.Create();
+            try
+              FGenus.FullName := GenusName;
+              FGenus.RankId := trGenus;
+              FGenus.FormattedName := FormattedBirdName(FGenus.FullName, GetRankKey(FGenus.RankId));
+              FGenus.ParentTaxonId := GetKey('zoo_taxa', 'taxon_id', 'full_name', FamName);
+              FGenus.Extinct := False;
+              FGenus.Accepted := True;
+              Repo.Insert(FGenus);
+              // Garante que o gênero recém-inserido fique com accepted_status = 1
+              Repo.Update(FGenus);
+              Result := FGenus.Id;
+            finally
+              FreeAndNil(FGenus);
+            end;
+          end;
+        end;
+      end;
+
+    trSubspecies, trMonotypicGroup, trPolitypicGroup, trForm, trIntergrade:
+      begin
+        SpeciesBinomial := ExtractWord(1, SciName, [' ']) + ' ' + ExtractWord(2, SciName, [' ']);
+        Result := GetKey('zoo_taxa', 'taxon_id', 'full_name', SpeciesBinomial);
+      end;
+  end;
+end;
+
+procedure ImportClementsData(const aFilename: String; const aReleaseVersion: String);
 var
   CSV: TSdfDataSet;
-  nRank: TZooRank;
+  NewRank, OldRank: TZooRank;
   Repo: TTaxonRepository;
-  FTaxon, FGenus: TTaxon;
+  FTaxon: TTaxon;
   SynRepo: TSynonymRepository;
   FSynonym: TSynonym;
   VernRepo: TVernacularRepository;
   FVernacular: TVernacularName;
+  LinkRepo: TLineageLinkRepository;
+  FLink: TLineageLink;
   Qry: TSQLQuery;
-  FGenusId: Integer;
   EnglishFS: TFormatSettings;
   dummyFloat: Double;
-  FChecklistVersion: String;
+  EngLangId, OldSpeciesParentId: Integer;
+  SciName, EbirdCode, OldFullName: String;
 begin
   if not FileExists(aFilename) then
   begin
@@ -41,22 +116,25 @@ begin
   dlgLoading.UpdateProgress('Importing Clements/eBird checklist...', 0);
 
   GetLocaleFormatSettings(1033, EnglishFS);
+  // Faz cache do ID do idioma Inglês uma única vez fora do loop!
+  EngLangId := GetKey('languages', 'language_id', 'macrolanguage_code', 'en');
+
   Repo := TTaxonRepository.Create(dmTaxa.sqlCon);
   SynRepo := TSynonymRepository.Create(dmTaxa.sqlCon);
   VernRepo := TVernacularRepository.Create(dmTaxa.sqlCon);
+  LinkRepo := TLineageLinkRepository.Create(dmTaxa.sqlCon);
   FTaxon := TTaxon.Create();
   FSynonym := TSynonym.Create();
   FVernacular := TVernacularName.Create();
+  FLink := TLineageLink.Create();
   CSV := TSdfDataSet.Create(nil);
   try
-    { Define CSV format settings }
     with CSV do
     begin
-      CSV.AllowMultiLine := True;
+      AllowMultiLine := True;
       Delimiter := ';';
       FirstLineAsSchema := True;
-      CodePage := 'Windows-1252';    // ToDo: try to detect the file codepage
-      //Schema.AddDelimitedText(BandingSchema, ';', True);
+      CodePage := 'Windows-1252';
       FileName := aFilename;
       Open;
       Last;
@@ -69,13 +147,13 @@ begin
       if not dmTaxa.sqlTrans.Active then
         dmTaxa.sqlTrans.StartTransaction;
       try
+        // 1. Desmarca accepted_status de todos os táxons exceto Gêneros e Superespécies
         Qry := TSQLQuery.Create(nil);
-        with Qry, SQL do
         try
-          DataBase := dmTaxa.sqlCon;
-          Add('UPDATE zoo_taxa SET accepted_status = 0 WHERE (rank_id > :rank_id)');
-          ParamByName('rank_id').AsInteger := GetRankKey(trSuperspecies);
-          ExecSQL;
+          Qry.DataBase := dmTaxa.sqlCon;
+          Qry.SQL.Text := 'UPDATE zoo_taxa SET accepted_status = 0 WHERE (rank_id > :rank_id)';
+          Qry.ParamByName('rank_id').AsInteger := GetRankKey(trSuperspecies);
+          Qry.ExecSQL;
         finally
           FreeAndNil(Qry);
         end;
@@ -85,28 +163,36 @@ begin
           FTaxon.Clear;
           FSynonym.Clear;
           FVernacular.Clear;
-          Repo.FindBy('full_name', CSV.FieldByName('scientific name').AsString, FTaxon);
+
+          SciName := Trim(CSV.FieldByName('scientific name').AsString);
+          NewRank := CategoryToZooRank(CSV.FieldByName('category').AsString);
+          if CSV.FindField('species_code') <> nil then
+            EbirdCode := Trim(CSV.FieldByName('species_code').AsString)
+          else
+            EbirdCode := EmptyStr;
+
+          // Tenta localizar primeiro pelo full_name exato
+          Repo.FindBy('full_name', SciName, FTaxon);
+
+          // Se não achou pelo nome, tenta pelo ebird_code (captura mudanças de gênero/ortografia!)
+          if FTaxon.IsNew and (EbirdCode <> EmptyStr) then
+            Repo.FindBy('ebird_code', EbirdCode, FTaxon);
 
           if not FTaxon.IsNew then
           begin
-            // If taxon exists, update it
-            case CSV.FieldByName('category').AsString of
-              'order':              FTaxon.RankId := trOrder;
-              'family':             FTaxon.RankId := trFamily;
-              'species':            FTaxon.RankId := trSpecies;
-              'subspecies':         FTaxon.RankId := trSubspecies;
-              'group (monotypic)':  FTaxon.RankId := trMonotypicGroup;
-              'group (polytypic)':  FTaxon.RankId := trPolitypicGroup;
-              'domestic':           FTaxon.RankId := trDomestic;
-              'form':               FTaxon.RankId := trForm;
-              'spuh':               FTaxon.RankId := trSpuh;
-              'slash':              FTaxon.RankId := trSlash;
-              'hybrid':             FTaxon.RankId := trHybrid;
-              'intergrade':         FTaxon.RankId := trIntergrade;
-            end;
+            // Guarda estado anterior para detectar mudanças automáticas (ex: elevação de subespécie)
+            OldFullName := FTaxon.FullName;
+            OldRank := FTaxon.RankId;
+            OldSpeciesParentId := FTaxon.SpeciesId;
+
+            FTaxon.RankId := NewRank;
+            FTaxon.FullName := SciName;
+            FTaxon.FormattedName := FormattedBirdName(SciName, GetRankKey(FTaxon.RankId));
+            FTaxon.ParentTaxonId := ResolveParentTaxonId(CSV, FTaxon.RankId, Repo);
+
             if CSV.FindField('authority') <> nil then
               FTaxon.Authorship := CSV.FieldByName('authority').AsString;
-            // sort v0000
+
             if CSV.Fields[0].AsString <> EmptyStr then
             begin
               if TryStrToFloat(CSV.Fields[0].AsString, dummyFloat) then
@@ -114,12 +200,14 @@ begin
               else
                 FTaxon.SortNum := StrToFloat(CSV.Fields[0].AsString, EnglishFS);
             end;
-            if CSV.FindField('species_code') <> nil then
-              FTaxon.EbirdCode := CSV.FieldByName('species_code').AsString;
+
+            if EbirdCode <> EmptyStr then
+              FTaxon.EbirdCode := EbirdCode;
             if CSV.FindField('taxon concept ID') <> nil then
               FTaxon.ConceptId := CSV.FieldByName('taxon concept ID').AsString;
             if CSV.FieldByName('range').AsString <> EmptyStr then
               FTaxon.Distribution := CSV.FieldByName('range').AsString;
+
             FTaxon.Extinct := CSV.FieldByName('extinct').AsString = '1';
             if CSV.FieldByName('extinct year').AsString <> EmptyStr then
               FTaxon.ExtinctionYear := CSV.FieldByName('extinct year').AsString;
@@ -127,22 +215,87 @@ begin
 
             Repo.Update(FTaxon);
 
-            SynRepo.FindByTaxon(FTaxon.Id, FTaxon.FullName, FSynonym);
-            if not FSynonym.IsNew then
+            // Se o nome científico mudou (ex: mudança de gênero), desvalida o sinônimo antigo
+            if not SameText(OldFullName, FTaxon.FullName) then
             begin
-              FSynonym.Valid := True;
-              SynRepo.Update(FSynonym);
-            end
-            else
-            begin
-              FSynonym.FullName := FTaxon.FullName;
-              FSynonym.TaxonId := FTaxon.Id;
-              FSynonym.Valid := True;
-              SynRepo.Insert(FSynonym);
+              SynRepo.FindByTaxon(FTaxon.Id, OldFullName, FSynonym);
+              if not FSynonym.IsNew then
+              begin
+                FSynonym.Valid := False;
+                SynRepo.Update(FSynonym);
+              end;
+              FSynonym.Clear;
             end;
 
+            // Se era uma subespécie/grupo e virou espécie na planilha (SPLIT automático detectado!)
+            if (OldRank in [trSubspecies, trMonotypicGroup, trPolitypicGroup]) and
+               (NewRank = trSpecies) and (OldSpeciesParentId > 0) and (aReleaseVersion <> EmptyStr) then
+            begin
+              FLink.Clear;
+              FLink.ReleaseVersion := aReleaseVersion;
+              FLink.LinkType := 'SPLIT';
+              FLink.SourceTaxonId := OldSpeciesParentId;
+              FLink.TargetTaxonId := FTaxon.Id;
+              FLink.ResolutionMode := 'GEO_BBOX';
+              LinkRepo.UpsertLink(FLink);
+            end;
+          end
+          else
+          begin
+            // Táxon inédito na base: Insere
+            FTaxon.RankId := NewRank;
+            FTaxon.FullName := SciName;
+            FTaxon.FormattedName := FormattedBirdName(SciName, GetRankKey(FTaxon.RankId));
+            FTaxon.ParentTaxonId := ResolveParentTaxonId(CSV, FTaxon.RankId, Repo);
+
+            FTaxon.Extinct := CSV.FieldByName('extinct').AsString = '1';
+            if CSV.FieldByName('extinct year').AsString <> EmptyStr then
+              FTaxon.ExtinctionYear := CSV.FieldByName('extinct year').AsString;
+
+            if CSV.Fields[0].AsString <> EmptyStr then
+            begin
+              if TryStrToFloat(CSV.Fields[0].AsString, dummyFloat) then
+                FTaxon.SortNum := dummyFloat
+              else
+                FTaxon.SortNum := StrToFloat(CSV.Fields[0].AsString, EnglishFS);
+            end;
+
+            FTaxon.EbirdCode := EbirdCode;
+            if CSV.FindField('taxon concept ID') <> nil then
+              FTaxon.ConceptId := CSV.FieldByName('taxon concept ID').AsString;
+            if CSV.FindField('authority') <> nil then
+              FTaxon.Authorship := CSV.FieldByName('authority').AsString;
+            if CSV.FieldByName('range').AsString <> EmptyStr then
+              FTaxon.Distribution := CSV.FieldByName('range').AsString;
+            FTaxon.Accepted := True;
+
+            Repo.Insert(FTaxon);
+            // Como TTaxonRepository.Insert não inclui accepted_status no SQL, chamamos Update
+            Repo.Update(FTaxon);
+          end;
+
+          // Atualiza ou insere o sinônimo válido atual
+          FSynonym.Clear;
+          SynRepo.FindByTaxon(FTaxon.Id, FTaxon.FullName, FSynonym);
+          if not FSynonym.IsNew then
+          begin
+            FSynonym.Valid := True;
+            SynRepo.Update(FSynonym);
+          end
+          else
+          begin
+            FSynonym.FullName := FTaxon.FullName;
+            FSynonym.TaxonId := FTaxon.Id;
+            FSynonym.Valid := True;
+            SynRepo.Insert(FSynonym);
+          end;
+
+          // Atualiza ou insere o nome vernacular em Inglês
+          if (EngLangId > 0) and (Trim(CSV.FieldByName('English name').AsString) <> EmptyStr) then
+          begin
+            FVernacular.Clear;
             VernRepo.FindByTaxon(FTaxon.Id, CSV.FieldByName('English name').AsString, FVernacular);
-            SetNotPreferredVernaculars(FTaxon.Id, GetKey('languages', 'language_id', 'macrolanguage_code', 'en'));
+            SetNotPreferredVernaculars(FTaxon.Id, EngLangId);
             if not FVernacular.IsNew then
             begin
               FVernacular.Active := True;
@@ -152,120 +305,35 @@ begin
             else
             begin
               FVernacular.TaxonId := FTaxon.Id;
-              FVernacular.LanguageId := GetKey('languages', 'language_id', 'macrolanguage_code', 'en');
+              FVernacular.LanguageId := EngLangId;
               FVernacular.VernacularName := CSV.FieldByName('English name').AsString;
               FVernacular.Preferred := True;
               VernRepo.Insert(FVernacular);
             end;
-          end
-          else
-          begin
-            // If taxon does not exist, insert it
-            case CSV.FieldByName('category').AsString of
-              'order':              FTaxon.RankId := trOrder;
-              'family':             FTaxon.RankId := trFamily;
-              'species':            FTaxon.RankId := trSpecies;
-              'subspecies':         FTaxon.RankId := trSubspecies;
-              'group (monotypic)':  FTaxon.RankId := trMonotypicGroup;
-              'group (polytypic)':  FTaxon.RankId := trPolitypicGroup;
-              'domestic':           FTaxon.RankId := trDomestic;
-              'form':               FTaxon.RankId := trForm;
-              'spuh':               FTaxon.RankId := trSpuh;
-              'slash':              FTaxon.RankId := trSlash;
-              'hybrid':             FTaxon.RankId := trHybrid;
-              'intergrade':         FTaxon.RankId := trIntergrade;
-            end;
-
-            FTaxon.FullName := CSV.FieldByName('scientific name').AsString;
-            FTaxon.FormattedName := FormattedBirdName(CSV.FieldByName('scientific name').AsString, GetRankKey(FTaxon.RankId));
-
-            if (FTaxon.RankId = trFamily) then
-            begin
-              FTaxon.ParentTaxonId := GetKey('zoo_taxa', 'taxon_id', 'full_name', CSV.FieldByName('order').AsString);
-            end
-            else
-            if (FTaxon.RankId = trSpecies) or (FTaxon.RankId = trSpuh) then
-            begin
-              if (Pos('/', CSV.FieldByName('scientific name').AsString) > 0) then
-              begin
-                FGenusId := GetKey('zoo_taxa', 'taxon_id', 'full_name',
-                    ExtractWord(1, CSV.FieldByName('family').AsString, [' ']));
-              end
-              else
-              if not (Repo.Exists(GetKey('zoo_taxa', 'taxon_id', 'full_name',
-                  ExtractWord(1, CSV.FieldByName('scientific name').AsString, [' '])))) then
-              begin
-                FGenus := TTaxon.Create();
-                try
-                  FGenus.FullName := ExtractWord(1, CSV.FieldByName('scientific name').AsString, [' ']);
-                  FGenus.RankId := trGenus;
-                  FGenus.FormattedName := FormattedBirdName(FGenus.FullName, GetRankKey(FGenus.RankId));
-                  FGenus.ParentTaxonId := GetKey('zoo_taxa', 'taxon_id', 'full_name',
-                    ExtractWord(1, CSV.FieldByName('family').AsString, [' ']));
-                  FGenus.Extinct := False;
-                  FGenus.Accepted := True;
-
-                  Repo.Insert(FGenus);
-
-                  FGenusId := FGenus.Id;
-                finally
-                  FreeAndNil(FGenus);
-                end;
-              end
-              else
-                FGenusId := GetKey('zoo_taxa', 'taxon_id', 'full_name',
-                  ExtractWord(1, CSV.FieldByName('scientific name').AsString, [' ']));
-
-              FTaxon.ParentTaxonId := FGenusId;
-            end
-            else
-            if (FTaxon.RankId = trSubspecies) or (FTaxon.RankId = trMonotypicGroup) or
-              (FTaxon.RankId = trPolitypicGroup) then
-              FTaxon.ParentTaxonId := GetKey('zoo_taxa', 'taxon_id', 'full_name',
-                  ExtractWord(1, CSV.FieldByName('scientific name').AsString, [' ']) + ' ' +
-                  ExtractWord(2, CSV.FieldByName('scientific name').AsString, [' ']));
-
-            FTaxon.Extinct := CSV.FieldByName('extinct').AsString = '1';
-            if CSV.FieldByName('extinct year').AsString <> EmptyStr then
-              FTaxon.ExtinctionYear := CSV.FieldByName('extinct year').AsString;
-            // sort v0000
-            if CSV.Fields[0].AsString <> EmptyStr then
-            begin
-              if TryStrToFloat(CSV.Fields[0].AsString, dummyFloat) then
-                FTaxon.SortNum := dummyFloat
-              else
-                FTaxon.SortNum := StrToFloat(CSV.Fields[0].AsString, EnglishFS);
-            end;
-            if CSV.FindField('species_code') <> nil then
-              FTaxon.EbirdCode := CSV.FieldByName('species_code').AsString;
-            if CSV.FindField('taxon concept ID') <> nil then
-              FTaxon.ConceptId := CSV.FieldByName('taxon concept ID').AsString;
-
-            if CSV.FindField('authority') <> nil then
-              FTaxon.Authorship := CSV.FieldByName('authority').AsString;
-
-            if CSV.FieldByName('range').AsString <> EmptyStr then
-              FTaxon.Distribution := CSV.FieldByName('range').AsString;
-            FTaxon.Accepted := True;
-
-            Repo.Insert(FTaxon);
-
-            FSynonym.FullName := FTaxon.FullName;
-            FSynonym.TaxonId := FTaxon.Id;
-            FSynonym.Valid := True;
-            SynRepo.Insert(FSynonym);
-
-            FVernacular.TaxonId := FTaxon.Id;
-            FVernacular.LanguageId := GetKey('languages', 'language_id', 'macrolanguage_code', 'en');
-            FVernacular.VernacularName := CSV.FieldByName('English name').AsString;
-            FVernacular.Preferred := True;
-            VernRepo.Insert(FVernacular);
           end;
 
           dlgLoading.Progress := CSV.RecNo;
-          Application.ProcessMessages;
+          if (CSV.RecNo mod 250) = 0 then
+            Application.ProcessMessages;
           CSV.Next;
         until CSV.Eof or Parar;
+
+        // 2. Desativa Gêneros que ficaram sem nenhuma espécie aceita após a importação
+        Qry := TSQLQuery.Create(nil);
+        try
+          Qry.DataBase := dmTaxa.sqlCon;
+          Qry.SQL.Text :=
+            'UPDATE zoo_taxa SET accepted_status = 0 ' +
+            'WHERE rank_id = :genus_rank ' +
+            '  AND NOT EXISTS (' +
+            '    SELECT 1 FROM zoo_taxa child ' +
+            '    WHERE child.parent_taxon_id = zoo_taxa.taxon_id AND child.accepted_status = 1' +
+            '  )';
+          Qry.ParamByName('genus_rank').AsInteger := GetRankKey(trGenus);
+          Qry.ExecSQL;
+        finally
+          FreeAndNil(Qry);
+        end;
 
         dlgLoading.Hide;
         if Parar then
@@ -282,7 +350,6 @@ begin
         dmTaxa.sqlTrans.RollbackRetaining;
         raise;
       end;
-
     end
     else
       MsgDlg(rsTitleImportFile, rsErrorFileIsEmpty, mtError);
@@ -292,11 +359,14 @@ begin
     dlgLoading.Max := 100;
     CSV.Close;
     FreeAndNil(CSV);
+    FreeAndNil(FLink);
     FreeAndNil(FVernacular);
     FreeAndNil(FSynonym);
     FreeAndNil(FTaxon);
-    VernRepo.Free;
-    Repo.Free;
+    FreeAndNil(LinkRepo);
+    FreeAndNil(VernRepo);
+    FreeAndNil(SynRepo);
+    FreeAndNil(Repo);
   end;
 end;
 

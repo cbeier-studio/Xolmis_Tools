@@ -23,7 +23,8 @@ uses
   // Forms
   ufrm_TaxaEditor, udlg_desttaxon, udlg_edithierarchy, udlg_sqlfilter,
   udlg_newsubspecies, udm_taxa, uedt_occurrence, uedt_specieslist, uedt_vernacular, uedt_familysplit, 
-udlg_export_species_list, io_json, uedt_rank_i18n, uedt_method, uedt_method_i18n, io_iucn;
+udlg_export_species_list, io_json, uedt_rank_i18n, uedt_method, uedt_method_i18n, io_iucn, uedt_package, 
+uedt_taxonchange;
 
 {$R *.res}
 

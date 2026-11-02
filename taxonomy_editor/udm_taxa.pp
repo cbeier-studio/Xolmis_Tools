@@ -140,11 +140,10 @@ type
     qTaxaChangeschange_id: TLongintField;
     qTaxaChangesinsert_date: TDateTimeField;
     qTaxaChangesmarked_status: TBooleanField;
-    qTaxaChangesnew_value: TStringField;
     qTaxaChangespackage_id: TLongintField;
+    qTaxaChangespayload_json: TMemoField;
     qTaxaChangestaxon_name: TStringField;
     qTaxaChangestaxon_new_name: TStringField;
-    qTaxaChangestrait_name: TStringField;
     qTaxaChangesupdate_date: TDateTimeField;
     qTaxadistribution: TMemoField;
     qTaxaebird_code: TStringField;

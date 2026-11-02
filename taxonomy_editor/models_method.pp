@@ -21,6 +21,11 @@ type
     FRecommendedUses: String;
     FNotes: String;
     FCanDelete: Boolean;
+    FAllowsSpeciesRepetition: Boolean;
+    FHasTimeLimit: Boolean;
+    FHasSpeciesLimit: Boolean;
+    FRequiresSpatialData: Boolean;
+    FAllowsTransportMode: Boolean;
   public
     constructor Create(aValue: Integer = 0); reintroduce; virtual;
     procedure Clear; override;
@@ -41,6 +46,11 @@ type
     property RecommendedUses: String read FRecommendedUses write FRecommendedUses;
     property Notes: String read FNotes write FNotes;
     property CanDelete: Boolean read FCanDelete write FCanDelete;
+    property AllowsSpeciesRepetition: Boolean read FAllowsSpeciesRepetition write FAllowsSpeciesRepetition;
+    property HasTimeLimit: Boolean read FHasTimeLimit write FHasTimeLimit;
+    property HasSpeciesLimit: Boolean read FHasSpeciesLimit write FHasSpeciesLimit;
+    property RequiresSpatialData: Boolean read FRequiresSpatialData write FRequiresSpatialData;
+    property AllowsTransportMode: Boolean read FAllowsTransportMode write FAllowsTransportMode;
   end;
 
   { TMethodRepository }
@@ -131,6 +141,11 @@ begin
   FRecommendedUses := EmptyStr;
   FNotes := EmptyStr;
   FCanDelete := True;
+  FAllowsSpeciesRepetition := False;
+  FHasTimeLimit := False;
+  FHasSpeciesLimit := False;
+  FRequiresSpatialData := False;
+  FAllowsTransportMode := False;
 end;
 
 procedure TMethod.Assign(Source: TPersistent);
@@ -146,6 +161,11 @@ begin
     FRecommendedUses := TMethod(Source).RecommendedUses;
     FNotes := TMethod(Source).Notes;
     FCanDelete := TMethod(Source).CanDelete;
+    FAllowsSpeciesRepetition := TMethod(Source).AllowsSpeciesRepetition;
+    FHasTimeLimit := TMethod(Source).HasTimeLimit;
+    FHasSpeciesLimit := TMethod(Source).HasSpeciesLimit;
+    FRequiresSpatialData := TMethod(Source).RequiresSpatialData;
+    FAllowsTransportMode := TMethod(Source).AllowsTransportMode;
   end;
 end;
 
@@ -221,6 +241,41 @@ begin
       Changes.Add(R);
   end;
 
+  if aOld.AllowsSpeciesRepetition <> FAllowsSpeciesRepetition then
+  begin
+    R := Format('AllowsSpeciesRepetition: %s -> %s', [BoolToStr(aOld.AllowsSpeciesRepetition, 'True', 'False'), BoolToStr(FAllowsSpeciesRepetition, 'True', 'False')]);
+    if Assigned(Changes) then
+      Changes.Add(R);
+  end;
+
+  if aOld.HasTimeLimit <> FHasTimeLimit then
+  begin
+    R := Format('HasTimeLimit: %s -> %s', [BoolToStr(aOld.HasTimeLimit, 'True', 'False'), BoolToStr(FHasTimeLimit, 'True', 'False')]);
+    if Assigned(Changes) then
+      Changes.Add(R);
+  end;
+
+  if aOld.HasSpeciesLimit <> FHasSpeciesLimit then
+  begin
+    R := Format('HasSpeciesLimit: %s -> %s', [BoolToStr(aOld.HasSpeciesLimit, 'True', 'False'), BoolToStr(FHasSpeciesLimit, 'True', 'False')]);
+    if Assigned(Changes) then
+      Changes.Add(R);
+  end;
+
+  if aOld.RequiresSpatialData <> FRequiresSpatialData then
+  begin
+    R := Format('RequiresSpatialData: %s -> %s', [BoolToStr(aOld.RequiresSpatialData, 'True', 'False'), BoolToStr(FRequiresSpatialData, 'True', 'False')]);
+    if Assigned(Changes) then
+      Changes.Add(R);
+  end;
+
+  if aOld.AllowsTransportMode <> FAllowsTransportMode then
+  begin
+    R := Format('AllowsTransportMode: %s -> %s', [BoolToStr(aOld.AllowsTransportMode, 'True', 'False'), BoolToStr(FAllowsTransportMode, 'True', 'False')]);
+    if Assigned(Changes) then
+      Changes.Add(R);
+  end;
+
   Result := Assigned(Changes) and (Changes.Count > 0);
 end;
 
@@ -244,6 +299,11 @@ begin
     FRecommendedUses := Obj.Get('recommended_uses', '');
     FNotes := Obj.Get('notes', '');
     FCanDelete := Obj.Get('can_delete', True);
+    FAllowsSpeciesRepetition := Obj.Get('allows_species_repetition', False);
+    FHasTimeLimit := Obj.Get('has_time_limit', False);
+    FHasSpeciesLimit := Obj.Get('has_species_limit', False);
+    FRequiresSpatialData := Obj.Get('requires_spatial_data', False);
+    FAllowsTransportMode := Obj.Get('allows_transport_mode', False);
   finally
     Obj.Free;
   end;
@@ -251,30 +311,39 @@ end;
 
 function TMethod.ToJSON: String;
 var
-  JSONObject: TJSONObject;
+  Obj: TJSONObject;
 begin
-  JSONObject := TJSONObject.Create;
+  Obj := TJSONObject.Create;
   try
-    JSONObject.Add('method_id', FId);
-    JSONObject.Add('method_name', FName);
-    JSONObject.Add('abbreviation', FAbbreviation);
-    JSONObject.Add('ebird_name', FEbirdName);
-    JSONObject.Add('category', FCategory);
-    JSONObject.Add('description', FDescription);
-    JSONObject.Add('recommended_uses', FRecommendedUses);
-    JSONObject.Add('notes', FNotes);
-    JSONObject.Add('can_delete', FCanDelete);
+    Obj.Add('method_id', FId);
+    Obj.Add('method_name', FName);
+    Obj.Add('abbreviation', FAbbreviation);
+    Obj.Add('ebird_name', FEbirdName);
+    Obj.Add('category', FCategory);
+    Obj.Add('description', FDescription);
+    Obj.Add('recommended_uses', FRecommendedUses);
+    Obj.Add('notes', FNotes);
+    Obj.Add('can_delete', FCanDelete);
+    Obj.Add('allows_species_repetition', FAllowsSpeciesRepetition);
+    Obj.Add('has_time_limit', FHasTimeLimit);
+    Obj.Add('has_species_limit', FHasSpeciesLimit);
+    Obj.Add('requires_spatial_data', FRequiresSpatialData);
+    Obj.Add('allows_transport_mode', FAllowsTransportMode);
 
-    Result := JSONObject.AsJSON;
+    Result := Obj.AsJSON;
   finally
-    JSONObject.Free;
+    Obj.Free;
   end;
 end;
 
 function TMethod.ToString: String;
 begin
-  Result := Format('Method(Id=%d, Name=%s, Abbreviation=%s, EbirdName=%s, Category=%s, CanDelete=%s, InsertDate=%s, UpdateDate=%s, Marked=%s, Active=%s)',
+  Result := Format('Method(Id=%d, Name=%s, Abbreviation=%s, EbirdName=%s, Category=%s, CanDelete=%s, ' +
+    'AllowsSpeciesRepetition=%s, HasTimeLimit=%s, HasSpeciesLimit=%s, RequiresSpatialData=%s, AllowsTransportMode=%s, ' +
+    'InsertDate=%s, UpdateDate=%s, Marked=%s, Active=%s)',
     [FId, FName, FAbbreviation, FEbirdName, FCategory, BoolToStr(FCanDelete, 'True', 'False'),
+    BoolToStr(FAllowsSpeciesRepetition, 'True', 'False'), BoolToStr(FHasTimeLimit, 'True', 'False'), BoolToStr(FHasSpeciesLimit, 'True', 'False'),
+    BoolToStr(FRequiresSpatialData, 'True', 'False'), BoolToStr(FAllowsTransportMode, 'True', 'False'),
     DateTimeToStr(FInsertDate), DateTimeToStr(FUpdateDate), BoolToStr(FMarked, 'True', 'False'),
     BoolToStr(FActive, 'True', 'False')]);
 end;
@@ -407,6 +476,11 @@ begin
     M.RecommendedUses := FieldByName('recommended_uses').AsString;
     M.Notes := FieldByName('notes').AsString;
     M.CanDelete := FieldByName('can_delete').AsBoolean;
+    M.AllowsSpeciesRepetition := FieldByName('allows_species_repetition').AsBoolean;
+    M.HasTimeLimit := FieldByName('has_time_limit').AsBoolean;
+    M.HasSpeciesLimit := FieldByName('has_species_limit').AsBoolean;
+    M.RequiresSpatialData := FieldByName('requires_spatial_data').AsBoolean;
+    M.AllowsTransportMode := FieldByName('allows_transport_mode').AsBoolean;
     GetTimeStamp(FieldByName('insert_date'), M.InsertDate);
     GetTimeStamp(FieldByName('update_date'), M.UpdateDate);
     M.Marked := FieldByName('marked_status').AsBoolean;
@@ -436,6 +510,11 @@ begin
       'recommended_uses, ' +
       'notes, ' +
       'can_delete, ' +
+      'allows_species_repetition, ' +
+      'has_time_limit, ' +
+      'has_species_limit, ' +
+      'requires_spatial_data, ' +
+      'allows_transport_mode, ' +
       'insert_date) ');
     Add('VALUES (' +
       ':method_name, ' +
@@ -446,6 +525,11 @@ begin
       ':recommended_uses, ' +
       ':notes, ' +
       ':can_delete, ' +
+      ':allows_species_repetition, ' +
+      ':has_time_limit, ' +
+      ':has_species_limit, ' +
+      ':requires_spatial_data, ' +
+      ':allows_transport_mode, ' +
       'datetime(''now'', ''subsec''))');
 
     ParamByName('method_name').AsString := M.Name;
@@ -456,6 +540,11 @@ begin
     ParamByName('recommended_uses').AsString := M.RecommendedUses;
     ParamByName('notes').AsString := M.Notes;
     ParamByName('can_delete').AsBoolean := M.CanDelete;
+    ParamByName('allows_species_repetition').AsBoolean := M.AllowsSpeciesRepetition;
+    ParamByName('has_time_limit').AsBoolean := M.HasTimeLimit;
+    ParamByName('has_species_limit').AsBoolean := M.HasSpeciesLimit;
+    ParamByName('requires_spatial_data').AsBoolean := M.RequiresSpatialData;
+    ParamByName('allows_transport_mode').AsBoolean := M.AllowsTransportMode;
 
     ExecSQL;
 
@@ -494,6 +583,11 @@ begin
       'recommended_uses = :recommended_uses, ' +
       'notes = :notes, ' +
       'can_delete = :can_delete, ' +
+      'allows_species_repetition = :allows_species_repetition, ' +
+      'has_time_limit = :has_time_limit, ' +
+      'has_species_limit = :has_species_limit, ' +
+      'requires_spatial_data = :requires_spatial_data, ' +
+      'allows_transport_mode = :allows_transport_mode, ' +
       'update_date = datetime(''now'', ''subsec''), ' +
       'marked_status = :marked_status, ' +
       'active_status = :active_status');
@@ -507,6 +601,11 @@ begin
     ParamByName('recommended_uses').AsString := M.RecommendedUses;
     ParamByName('notes').AsString := M.Notes;
     ParamByName('can_delete').AsBoolean := M.CanDelete;
+    ParamByName('allows_species_repetition').AsBoolean := M.AllowsSpeciesRepetition;
+    ParamByName('has_time_limit').AsBoolean := M.HasTimeLimit;
+    ParamByName('has_species_limit').AsBoolean := M.HasSpeciesLimit;
+    ParamByName('requires_spatial_data').AsBoolean := M.RequiresSpatialData;
+    ParamByName('allows_transport_mode').AsBoolean := M.AllowsTransportMode;
     ParamByName('marked_status').AsBoolean := M.Marked;
     ParamByName('active_status').AsBoolean := M.Active;
     ParamByName('method_id').AsInteger := M.Id;
@@ -836,7 +935,7 @@ begin
     ParamByName('method_id').AsInteger := aMethodId;
     ParamByName('language_id').AsInteger := aLanguageId;
     Open;
-    if not EOF then
+    if not IsEmpty then
       Hydrate(Qry, E);
     Close;
   finally

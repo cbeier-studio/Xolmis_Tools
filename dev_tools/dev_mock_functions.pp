@@ -1023,7 +1023,7 @@ begin
 
     // Coordinate functions
     'random_latitude':
-      Exit(FloatToStr(-90 + Random * 180));
+      Exit(FloatToStr(-80 + Random * 170));   // -80 to 80
 
     'random_longitude':
       Exit(FloatToStr(-180 + Random * 360));

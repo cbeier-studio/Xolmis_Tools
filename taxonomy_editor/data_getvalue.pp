@@ -11,6 +11,7 @@ uses
   function GetName(aTable, aNameField, aKeyField: String; aKeyValue: Integer): String;
   function GetPrimaryKey(aDataSet: TDataSet): String;
   function GetValidTaxon(aName: String): Integer;
+  function GetLanguageCode(aLanguageId: Integer): String;
 
   function GetLastInsertedKey(aTableType: TTableType): Integer;
 
@@ -157,6 +158,50 @@ begin
   finally
     FreeAndNil(Qry);
   end;
+end;
+
+function GetLanguageCode(aLanguageId: Integer): String;
+var
+  Qry: TSQLQuery;
+  aMacro, aCountry, aVariation: String;
+begin
+  Result := '';
+  aMacro := '';
+  aCountry := '';
+  aVariation := '';
+
+  if aLanguageId = 0 then
+    Exit;
+
+  Qry := TSQLQuery.Create(dmTaxa.sqlCon);
+  with Qry, SQL do
+  try
+    MacroCheck := True;
+    DataBase := dmTaxa.sqlCon;
+    Clear;
+    Add('SELECT macrolanguage_code, country_code, variation_code FROM languages WHERE language_id = :aid');
+    ParamByName('aid').AsInteger := aLanguageId;
+    // GravaLogSQL(SQL);
+    Open;
+    if not(IsEmpty) then
+    begin
+      aMacro := FieldByName('macrolanguage_code').AsString;
+      aCountry := FieldByName('country_code').AsString;
+      aVariation := FieldByName('variation_code').AsString;
+    end;
+    Close;
+  finally
+    FreeAndNil(Qry);
+  end;
+
+  if (aMacro <> '') and (aCountry = '') and (aVariation = '') then
+    Result := aMacro
+  else
+  if (aMacro <> '') and (aCountry <> '') and (aVariation = '') then
+    Result := Format('%s-%s', [aMacro, aCountry])
+  else
+  if (aMacro <> '') and (aCountry <> '') and (aVariation <> '') then
+    Result := Format('%s-%s-%s', [aMacro, aCountry, aVariation]);
 end;
 
 end.

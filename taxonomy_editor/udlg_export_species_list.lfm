@@ -11,7 +11,7 @@ object dlgExportSpeciesList: TdlgExportSpeciesList
   Constraints.MinWidth = 386
   PopupMode = pmAuto
   Position = poScreenCenter
-  LCLVersion = '4.6.0.0'
+  LCLVersion = '4.8.0.0'
   object txtCountry: TDBText
     AnchorSideLeft.Control = Owner
     AnchorSideLeft.Side = asrCenter
@@ -27,13 +27,13 @@ object dlgExportSpeciesList: TdlgExportSpeciesList
   end
   object pBottom: TPanel
     AnchorSideLeft.Control = Owner
-    AnchorSideTop.Control = pSynonyms
+    AnchorSideTop.Control = pConservationStatus
     AnchorSideTop.Side = asrBottom
     AnchorSideRight.Control = Owner
     AnchorSideRight.Side = asrBottom
     Left = 0
     Height = 41
-    Top = 125
+    Top = 153
     Width = 386
     Anchors = [akTop, akLeft, akRight]
     AutoSize = True
@@ -97,6 +97,7 @@ object dlgExportSpeciesList: TdlgExportSpeciesList
       Width = 99
       Caption = 'Scientific name'
       Checked = True
+      Enabled = False
       State = cbChecked
       TabOrder = 0
     end
@@ -176,6 +177,36 @@ object dlgExportSpeciesList: TdlgExportSpeciesList
       Width = 73
       Caption = 'Synonyms'
       Enabled = False
+      TabOrder = 0
+    end
+  end
+  object pConservationStatus: TPanel
+    AnchorSideLeft.Control = Owner
+    AnchorSideTop.Control = pSynonyms
+    AnchorSideTop.Side = asrBottom
+    AnchorSideRight.Control = Owner
+    AnchorSideRight.Side = asrBottom
+    Left = 0
+    Height = 28
+    Top = 125
+    Width = 386
+    Anchors = [akTop, akLeft, akRight]
+    AutoSize = True
+    BevelOuter = bvNone
+    ChildSizing.LeftRightSpacing = 16
+    ChildSizing.TopBottomSpacing = 4
+    ClientHeight = 28
+    ClientWidth = 386
+    TabOrder = 4
+    object ckConservationStatus: TCheckBox
+      AnchorSideLeft.Control = pConservationStatus
+      AnchorSideTop.Control = pConservationStatus
+      AnchorSideTop.Side = asrCenter
+      Left = 16
+      Height = 19
+      Top = 5
+      Width = 122
+      Caption = 'Conservation status'
       TabOrder = 0
     end
   end

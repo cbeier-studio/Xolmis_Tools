@@ -5,10 +5,10 @@ unit data_core;
 interface
 
 uses
-  Classes, SysUtils, Forms, Dialogs, DB, SQLDB;
+  Classes, SysUtils, Forms, Dialogs, DB, SQLDB, LazFileUtils;
 
 const
-  SCHEMA_VERSION: Integer = 4;
+  SCHEMA_VERSION: Integer = 7;
 
   function CreateTaxonomyDatabase(aFilename: String): Boolean;
   function UpgradeDatabaseSchema: Boolean;
@@ -28,6 +28,10 @@ const
   procedure CreateTaxonCountriesTable(Connection: TSQLConnector);
   procedure CreatePackagesTable(Connection: TSQLConnector);
   procedure CreateTaxonChangesTable(Connection: TSQLConnector);
+  procedure CreateTaxonLineageLinksTable(Connection: TSQLConnector);
+
+  function CreateDatabaseSnapshot(AConn: TSQLConnector; ATrans: TSQLTransaction;
+    const AVersionLabel: string; out ASnapshotFilePath: string): Boolean;
 
 implementation
 
@@ -48,7 +52,7 @@ begin
   try
     dlgLoading.Show;
     dlgLoading.Min := 0;
-    dlgLoading.Max := 13;
+    dlgLoading.Max := 14;
     dlgLoading.UpdateProgress('Creating database...', 0);
     //dlgProgress.Title := rsTitleCreateDatabase;
     //dlgProgress.Text := rsProgressPreparing;
@@ -168,6 +172,11 @@ begin
         CreateTaxonChangesTable(Conn);
         //dlgProgress.Position := dlgProgress.Position + 1;
 
+        // Taxon changes
+        dlgLoading.UpdateProgress('Creating table: Taxon lineage links...', dlgLoading.Progress + 1);
+        Application.ProcessMessages;
+        CreateTaxonLineageLinksTable(Conn);
+
         // >> Create views
         // Next birthdays
         //dlgProgress.Text := Format(rsProgressCreatingView, [rsTitleNextBirthdays, dlgProgress.Position + 1, dlgProgress.Max]);
@@ -286,7 +295,21 @@ begin
       begin
         dlgLoading.UpdateProgress('Upgrading database schema to v3...', -1);
 
-        CreateMethodsTable(dmTaxa.sqlCon);
+        dmTaxa.sqlCon.ExecuteDirect('CREATE TABLE IF NOT EXISTS methods (' +
+            'method_id        INTEGER       UNIQUE PRIMARY KEY AUTOINCREMENT NOT NULL,' +
+            'method_name      VARCHAR (100) UNIQUE NOT NULL,' +
+            'abbreviation     VARCHAR (20),' +
+            'ebird_name       VARCHAR (60),' +
+            'category         VARCHAR (30),' +
+            'description      TEXT,' +
+            'recommended_uses TEXT,' +
+            'notes            TEXT,' +
+            'can_delete       BOOLEAN       DEFAULT (1),' +
+            'insert_date      DATETIME,' +
+            'update_date      DATETIME,' +
+            'marked_status    BOOLEAN       DEFAULT (0),' +
+            'active_status    BOOLEAN       DEFAULT (1)' +
+        ');');
 
         Result := True;
       end;
@@ -295,8 +318,74 @@ begin
       begin
         dlgLoading.UpdateProgress('Upgrading database schema to v4...', -1);
 
-        CreateMethodsI18nTable(dmTaxa.sqlCon);
-        CreateTaxonRanksI18nTable(dmTaxa.sqlCon);
+        dmTaxa.sqlCon.ExecuteDirect('CREATE TABLE IF NOT EXISTS method_i18n (' +
+            'method_id          INTEGER       NOT NULL REFERENCES methods (method_id) ON DELETE CASCADE ON UPDATE CASCADE,' +
+            'language_id        INTEGER       NOT NULL REFERENCES languages (language_id) ON DELETE CASCADE ON UPDATE CASCADE,' +
+            'method_name        VARCHAR (100),' +
+            'category           VARCHAR (30),' +
+            'description        TEXT,' +
+            'recommended_uses   TEXT,' +
+            'notes              TEXT,' +
+            'insert_date        DATETIME      DEFAULT (DATETIME(''now'', ''localtime'') ),' +
+            'update_date        DATETIME      DEFAULT (DATETIME(''now'', ''localtime'') ),' +
+            'PRIMARY KEY (method_id, language_id)' +
+        ');');
+
+        dmTaxa.sqlCon.ExecuteDirect('CREATE INDEX IF NOT EXISTS idx_method_i18n_language ON method_i18n (' +
+          'language_id COLLATE BINARY' +
+        ');');
+
+        dmTaxa.sqlCon.ExecuteDirect('CREATE TABLE IF NOT EXISTS taxon_rank_i18n (' +
+          'rank_id      INTEGER      NOT NULL REFERENCES taxon_ranks (rank_id) ON DELETE CASCADE ON UPDATE CASCADE,' +
+          'language_id  INTEGER      NOT NULL REFERENCES languages (language_id) ON DELETE CASCADE ON UPDATE CASCADE,' +
+          'rank_name    VARCHAR (30) NOT NULL,' +
+          'insert_date  DATETIME     DEFAULT (DATETIME(''now'', ''localtime'') ),' +
+          'update_date  DATETIME     DEFAULT (DATETIME(''now'', ''localtime'') ),' +
+          'PRIMARY KEY (rank_id, language_id)' +
+        ');');
+
+        dmTaxa.sqlCon.ExecuteDirect('CREATE INDEX IF NOT EXISTS idx_rank_i18n_language ON taxon_rank_i18n (' +
+          'language_id COLLATE BINARY' +
+        ');');
+
+        Result := True;
+      end;
+
+      if OldVersion < 5 then
+      begin
+        dlgLoading.UpdateProgress('Upgrading database schema to v5...', -1);
+
+        dmTaxa.sqlCon.ExecuteDirect('ALTER TABLE methods ADD COLUMN allows_species_repetition BOOLEAN DEFAULT (0)');
+        dmTaxa.sqlCon.ExecuteDirect('ALTER TABLE methods ADD COLUMN has_time_limit BOOLEAN DEFAULT (0)');
+        dmTaxa.sqlCon.ExecuteDirect('ALTER TABLE methods ADD COLUMN has_species_limit BOOLEAN DEFAULT (0)');
+        dmTaxa.sqlCon.ExecuteDirect('ALTER TABLE methods ADD COLUMN requires_spatial_data BOOLEAN DEFAULT (0)');
+        dmTaxa.sqlCon.ExecuteDirect('ALTER TABLE methods ADD COLUMN allows_transport_mode BOOLEAN DEFAULT (0)');
+
+        Result := True;
+      end;
+
+      if OldVersion < 6 then
+      begin
+        dlgLoading.UpdateProgress('Upgrading database schema to v6...', -1);
+
+        dmTaxa.sqlCon.ExecuteDirect('ALTER TABLE taxon_changes DROP COLUMN action_type;');
+        dmTaxa.sqlCon.ExecuteDirect('ALTER TABLE taxon_changes DROP COLUMN taxon_name;');
+        dmTaxa.sqlCon.ExecuteDirect('ALTER TABLE taxon_changes DROP COLUMN taxon_new_name;');
+        dmTaxa.sqlCon.ExecuteDirect('ALTER TABLE taxon_changes DROP COLUMN trait_name;');
+        dmTaxa.sqlCon.ExecuteDirect('ALTER TABLE taxon_changes DROP COLUMN new_value;');
+        dmTaxa.sqlCon.ExecuteDirect('ALTER TABLE taxon_changes ADD COLUMN action_type VARCHAR(30);');
+        dmTaxa.sqlCon.ExecuteDirect('ALTER TABLE taxon_changes ADD COLUMN taxon_name VARCHAR(250);');
+        dmTaxa.sqlCon.ExecuteDirect('ALTER TABLE taxon_changes ADD COLUMN taxon_new_name VARCHAR(250);');
+        dmTaxa.sqlCon.ExecuteDirect('ALTER TABLE taxon_changes ADD COLUMN payload_json TEXT;');
+
+        Result := True;
+      end;
+
+      if OldVersion < 7 then
+      begin
+        dlgLoading.UpdateProgress('Upgrading database schema to v7...', -1);
+
+        CreateTaxonLineageLinksTable(dmTaxa.sqlCon);
 
         Result := True;
       end;
@@ -664,6 +753,11 @@ begin
       'recommended_uses TEXT,' +
       'notes            TEXT,' +
       'can_delete       BOOLEAN       DEFAULT (1),' +
+      'allows_species_repetition BOOLEAN DEFAULT (0),' +
+      'has_time_limit   BOOLEAN       DEFAULT (0),' +
+      'has_species_limit BOOLEAN      DEFAULT (0),' +
+      'requires_spatial_data BOOLEAN  DEFAULT (0),' +
+      'allows_transport_mode BOOLEAN  DEFAULT (0),' +
       'insert_date      DATETIME,' +
       'update_date      DATETIME,' +
       'marked_status    BOOLEAN       DEFAULT (0),' +
@@ -689,6 +783,74 @@ begin
   Connection.ExecuteDirect('CREATE INDEX IF NOT EXISTS idx_method_i18n_language ON method_i18n (' +
     'language_id COLLATE BINARY' +
   ');');
+end;
+
+procedure CreateTaxonLineageLinksTable(Connection: TSQLConnector);
+begin
+  Connection.ExecuteDirect('CREATE TABLE IF NOT EXISTS taxon_lineage_links (' +
+      'link_id            INTEGER       UNIQUE PRIMARY KEY AUTOINCREMENT NOT NULL,' +
+      'release_version    VARCHAR (20)  NOT NULL,' +
+      'link_type          VARCHAR (30)  NOT NULL,' +
+      'source_taxon_id    INTEGER       NOT NULL,' +
+      'target_taxon_id    INTEGER       NOT NULL,' +
+      'resolution_mode    VARCHAR (20)  DEFAULT ''auto'',' +
+      'safe_bbox_json     TEXT,' +
+      'hint_json          TEXT,' +
+      'is_default_target  INTEGER       DEFAULT 0,' +
+      'insert_date        DATETIME      DEFAULT (DATETIME(''now'', ''localtime'') ),' +
+      'update_date        DATETIME      DEFAULT (DATETIME(''now'', ''localtime'') ),' +
+      'UNIQUE(release_version, link_type, source_taxon_id, target_taxon_id)' +
+  ');');
+
+  Connection.ExecuteDirect('CREATE INDEX IF NOT EXISTS idx_lineage_release ON taxon_lineage_links (' +
+    'release_version, link_type' +
+  ');');
+end;
+
+function CreateDatabaseSnapshot(AConn: TSQLConnector; ATrans: TSQLTransaction; const AVersionLabel: string; out
+  ASnapshotFilePath: string): Boolean;
+var
+  SnapshotDir, CleanLabel, QuotedPath: string;
+begin
+  Result := False;
+  CleanLabel := Trim(AVersionLabel);
+  if CleanLabel = '' then
+    raise Exception.Create('A versão do snapshot (ex: 2025) deve ser informada.');
+
+  // Define a pasta "snapshots" ao lado do banco de dados atual
+  SnapshotDir := AppendPathDelim(ExtractFilePath(AConn.DatabaseName)) + 'snapshots';
+  if not DirectoryExistsUTF8(SnapshotDir) then
+    if not ForceDirectoriesUTF8(SnapshotDir) then
+      raise Exception.CreateFmt('Não foi possível criar o diretório de snapshots: %s', [SnapshotDir]);
+
+  ASnapshotFilePath := AppendPathDelim(SnapshotDir) +
+    Format('xte_snapshot_%s.sqlite', [CleanLabel]);
+
+  // O VACUUM INTO falha se o arquivo de destino já existir
+  if FileExistsUTF8(ASnapshotFilePath) then
+    if not DeleteFileUTF8(ASnapshotFilePath) then
+      raise Exception.CreateFmt('Não foi possível sobrescrever o snapshot existente: %s', [ASnapshotFilePath]);
+
+  // 1. Garante que qualquer alteração pendente na transação principal seja gravada no disco.
+  // Nota: Se os seus datasets em dmTaxa usam sqoKeepOpenOnCommit, use Commit normal
+  // para encerrar a transação, pois o SQLite proíbe VACUUM com transações abertas.
+  if ATrans.Active then
+    ATrans.Commit;
+
+  // 2. Escapa apóstrofos no caminho do arquivo e executa o VACUUM INTO fora de transação
+  QuotedPath := QuotedStr(ASnapshotFilePath);
+
+  // Em TSQLite3Connection, ExecuteDirect na conexão com ATrans.Active = False
+  // iniciaria uma transação se não usarmos o handle direto ou fecharmos antes.
+  // Porém, no SQLite 3.27+, VACUUM INTO funciona via ExecuteDirect se não houver
+  // escrita aberta na transação atual:
+  AConn.ExecuteDirect('VACUUM INTO ' + QuotedPath + ';');
+
+  // Reabre a transação caso o dmTaxa dependa dela ativa
+  if not ATrans.Active then
+    ATrans.StartTransaction;
+
+  Result := FileExistsUTF8(ASnapshotFilePath);
 end;
 
 end.

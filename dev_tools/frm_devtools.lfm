@@ -16,7 +16,7 @@ object frmDevTools: TfrmDevTools
   ClientWidth = 884
   Font.Height = -12
   Position = poDefaultPosOnly
-  LCLVersion = '4.4.0.0'
+  LCLVersion = '4.6.0.0'
   object pCodeGenerator: TBCPanel
     Left = 16
     Height = 149
@@ -274,6 +274,7 @@ object frmDevTools: TfrmDevTools
     Rounding.RoundX = 8
     Rounding.RoundY = 8
     TabOrder = 2
+    Visible = False
     object icoUsageDataViewer: TImage
       AnchorSideLeft.Control = pUsageDataViewer
       AnchorSideTop.Control = pUsageDataViewer
@@ -551,8 +552,8 @@ object frmDevTools: TfrmDevTools
       Anchors = [akTop, akRight]
       AutoSize = True
       Caption = 'Open'
-      OnClick = btnOpenDataGeneratorClick
       TabOrder = 0
+      OnClick = btnOpenDataGeneratorClick
     end
   end
   object pDataMigration: TBCPanel
