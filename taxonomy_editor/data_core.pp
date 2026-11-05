@@ -844,7 +844,9 @@ begin
   // iniciaria uma transação se não usarmos o handle direto ou fecharmos antes.
   // Porém, no SQLite 3.27+, VACUUM INTO funciona via ExecuteDirect se não houver
   // escrita aberta na transação atual:
+  AConn.ExecuteDirect('END TRANSACTION;');
   AConn.ExecuteDirect('VACUUM INTO ' + QuotedPath + ';');
+  AConn.ExecuteDirect('BEGIN TRANSACTION;');
 
   // Reabre a transação caso o dmTaxa dependa dela ativa
   if not ATrans.Active then

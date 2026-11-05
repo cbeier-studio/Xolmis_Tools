@@ -1728,6 +1728,20 @@ object frmTaxaEditor: TfrmTaxaEditor
             TabOrder = 0
             ValueUnchecked = '0'
           end
+          object txtTaxonId: TDBText
+            AnchorSideTop.Control = ptToolbar
+            AnchorSideTop.Side = asrCenter
+            AnchorSideRight.Control = lblCountTaxa
+            Left = 561
+            Height = 15
+            Top = 14
+            Width = 54
+            Anchors = [akTop, akRight]
+            BorderSpacing.Right = 16
+            DataField = 'taxon_id'
+            DataSource = dmTaxa.dsTaxa
+            ParentFont = False
+          end
         end
         object ptSliverFullname: TBCPanel
           AnchorSideLeft.Control = ptContent

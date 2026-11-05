@@ -280,6 +280,7 @@ type
     TimerFind: TTimer;
     tvHierarchy: TTreeView;
     txtTaxaFullName: TDBText;
+    txtTaxonId: TDBText;
     procedure actAboutExecute(Sender: TObject);
     procedure actExitExecute(Sender: TObject);
     procedure actFormatSciNamesExecute(Sender: TObject);

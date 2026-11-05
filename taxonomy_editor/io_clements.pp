@@ -36,7 +36,8 @@ end;
 
 { Resolve o ParentTaxonId para qualquer linha do CSV (tanto no Insert quanto no Update),
   criando o Gênero automaticamente caso ainda não exista }
-function ResolveParentTaxonId(CSV: TSdfDataSet; aRank: TZooRank; Repo: TTaxonRepository): Integer;
+function ResolveParentTaxonId(CSV: TSdfDataSet; aRank: TZooRank; Repo: TTaxonRepository;
+  aActivePolytypicGroupId: Integer): Integer;
 var
   SciName, FamName, GenusName, SpeciesBinomial: String;
   FGenus: TTaxon;
@@ -82,7 +83,13 @@ begin
     trSubspecies, trMonotypicGroup, trPolitypicGroup, trForm, trIntergrade:
       begin
         SpeciesBinomial := ExtractWord(1, SciName, [' ']) + ' ' + ExtractWord(2, SciName, [' ']);
-        Result := GetKey('zoo_taxa', 'taxon_id', 'full_name', SpeciesBinomial);
+        // O CSV lista cada grupo politípico imediatamente antes das subespécies
+        // que pertencem a ele. Nesse caso, a subespécie deve herdar a hierarquia
+        // do grupo, não diretamente da espécie.
+        if (aRank = trSubspecies) and (aActivePolytypicGroupId > 0) then
+          Result := aActivePolytypicGroupId
+        else
+          Result := GetKey('zoo_taxa', 'taxon_id', 'full_name', SpeciesBinomial);
       end;
   end;
 end;
@@ -103,6 +110,7 @@ var
   EnglishFS: TFormatSettings;
   dummyFloat: Double;
   EngLangId, OldSpeciesParentId: Integer;
+  ActivePolytypicGroupId: Integer;
   SciName, EbirdCode, OldFullName: String;
 begin
   if not FileExists(aFilename) then
@@ -132,9 +140,9 @@ begin
     with CSV do
     begin
       AllowMultiLine := True;
-      Delimiter := ';';
+      Delimiter := ',';
       FirstLineAsSchema := True;
-      CodePage := 'Windows-1252';
+      CodePage := 'UTF-8';
       FileName := aFilename;
       Open;
       Last;
@@ -144,6 +152,7 @@ begin
 
     if CSV.RecordCount > 0 then
     begin
+      ActivePolytypicGroupId := 0;
       if not dmTaxa.sqlTrans.Active then
         dmTaxa.sqlTrans.StartTransaction;
       try
@@ -166,6 +175,10 @@ begin
 
           SciName := Trim(CSV.FieldByName('scientific name').AsString);
           NewRank := CategoryToZooRank(CSV.FieldByName('category').AsString);
+          // A lista é ordenada por espécie e agrupa as subespécies sob o grupo
+          // politípico que aparece imediatamente antes delas.
+          if NewRank = trSpecies then
+            ActivePolytypicGroupId := 0;
           if CSV.FindField('species_code') <> nil then
             EbirdCode := Trim(CSV.FieldByName('species_code').AsString)
           else
@@ -188,7 +201,8 @@ begin
             FTaxon.RankId := NewRank;
             FTaxon.FullName := SciName;
             FTaxon.FormattedName := FormattedBirdName(SciName, GetRankKey(FTaxon.RankId));
-            FTaxon.ParentTaxonId := ResolveParentTaxonId(CSV, FTaxon.RankId, Repo);
+            FTaxon.ParentTaxonId := ResolveParentTaxonId(CSV, FTaxon.RankId, Repo,
+              ActivePolytypicGroupId);
 
             if CSV.FindField('authority') <> nil then
               FTaxon.Authorship := CSV.FieldByName('authority').AsString;
@@ -246,7 +260,8 @@ begin
             FTaxon.RankId := NewRank;
             FTaxon.FullName := SciName;
             FTaxon.FormattedName := FormattedBirdName(SciName, GetRankKey(FTaxon.RankId));
-            FTaxon.ParentTaxonId := ResolveParentTaxonId(CSV, FTaxon.RankId, Repo);
+            FTaxon.ParentTaxonId := ResolveParentTaxonId(CSV, FTaxon.RankId, Repo,
+              ActivePolytypicGroupId);
 
             FTaxon.Extinct := CSV.FieldByName('extinct').AsString = '1';
             if CSV.FieldByName('extinct year').AsString <> EmptyStr then
@@ -273,6 +288,10 @@ begin
             // Como TTaxonRepository.Insert não inclui accepted_status no SQL, chamamos Update
             Repo.Update(FTaxon);
           end;
+
+          // Guarda o grupo atual para as linhas de subespécies seguintes.
+          if NewRank = trPolitypicGroup then
+            ActivePolytypicGroupId := FTaxon.Id;
 
           // Atualiza ou insere o sinônimo válido atual
           FSynonym.Clear;
