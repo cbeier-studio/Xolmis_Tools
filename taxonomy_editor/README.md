@@ -84,7 +84,7 @@ Use the following path as a starting point, and follow the nearest existing impl
 
 ### Import and export formats
 
-The current importers expect specific source formats: Clements/eBird and IOC data are semicolon-delimited files with a header row; the IUCN importer reads a comma-delimited file with a header row. Their field names and encoding handling are defined in their respective `io_*.pp` units. Check those implementations before preparing or modifying source files.
+Use comma-delimited UTF-8 files for Clements/eBird and semicolon-delimited UTF-8 files for IOC. The IUCN importer expects a comma-delimited file. All three read field names from the first row. Their field names and encoding handling are defined in their respective `io_*.pp` units. Check those implementations before preparing or modifying source files.
 
 JSON exports are JSON Lines: each output line is one JSON object. Keep field names, null handling, ordering, and language-specific filenames compatible with the consuming Xolmis application.
 
